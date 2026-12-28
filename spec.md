@@ -74,7 +74,7 @@ Keep the brutalist pixel-tracker aesthetic, drawing on the simplicity of pixel j
 
 ### Capture
 
-CAPTURE is the primary screen. Keep it compact. Open it manually at any time or from a local notification. Save the check-in and immediately return to the previous activity.
+CAPTURE is the primary screen. Keep it compact. Open it manually on Today at any time or from a local notification. After a successful manual save, clear the draft and refresh Today. After a successful notification save, return immediately to the previous activity.
 
 - Three compact five-point rating controls: MOOD, ENERGY, LIBIDO.
 - Provide one Save button with clear feedback. Disable it whenever no metric is selected.
