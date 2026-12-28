@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pulse · Design reference · Synthetic data</title>
+<style>body{margin:0;background:#0c0d0d}footer{position:sticky;bottom:0}button:focus-visible{outline:3px solid white;outline-offset:1px}</style>
+</head><body>
+<div id="pulse-wave" >
+<section aria-label="Pulse interactive preview">
+<header><b>Pulse</b><time>Mon, 28 Dec 2026</time></header>
+<nav><button>Today</button><button>Year</button><button>Rhythm</button></nav>
+<main></main>
+<footer hidden role="status"><span></span><button>Undo</button></footer>
+</section>
+</div>
+<style>
+#pulse-wave{display:flex;justify-content:center}
+#pulse-wave *{box-sizing:border-box}
+#pulse-wave section{width:min(100%,394px);background:#111212;color:#f4f2e9;--panel:#232424;--key:#363737;--dim:#b6b7b2;font:500 15px/1.25 system-ui,sans-serif;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+#pulse-wave button,#pulse-wave input{font:inherit;color:inherit;border:0;padding:0;background:none;border-radius:0;min-height:48px;min-width:0;text-align:left;letter-spacing:inherit;cursor:pointer}
+#pulse-wave button:disabled{cursor:default}
+#pulse-wave header,#pulse-wave .line,#pulse-wave footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#pulse-wave header{padding:14px 16px 17px}
+#pulse-wave header b{font-size:25px;letter-spacing:-.065em;font-weight:850}
+#pulse-wave time,#pulse-wave small{font-size:13px;color:var(--dim)}
+#pulse-wave nav,#pulse-wave .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+#pulse-wave nav button,#pulse-wave .meta{font-size:11px;letter-spacing:.105em;text-transform:uppercase;font-weight:700;color:var(--dim)}
+#pulse-wave nav button{padding-left:16px;font-size:12px}
+#pulse-wave nav button[aria-pressed=true]{background:var(--panel);color:white}
+#pulse-wave main{background:var(--panel);padding:18px 16px 16px}
+#pulse-wave .stats{margin:13px -16px 0}
+#pulse-wave .stats>div{padding-left:16px}
+#pulse-wave .stats b{display:block;font-size:clamp(32px,10vw,43px);letter-spacing:-.065em;line-height:1.12;font-weight:680}
+#pulse-wave .stats span{font-size:13px;color:#dfdfd8}
+#pulse-wave .chips{display:flex;gap:3px;margin-top:9px;flex-wrap:wrap}
+#pulse-wave .chips i{width:12px;height:12px}
+#pulse-wave .log{width:100%;font-size:13px;color:#c7c8c2}
+#pulse-wave .dots{flex:1;overflow:hidden;white-space:nowrap;letter-spacing:2px;color:#777}
+#pulse-wave .dots:before{content:"......................................................................."}
+#pulse-wave .capture{margin:0 -16px;padding:16px;background:#191a1a}
+#pulse-wave .metric{margin-bottom:14px}
+#pulse-wave .metric .line{margin-bottom:7px;font-weight:650}
+#pulse-wave .metric small{font-weight:500;color:#e5e5df}
+#pulse-wave .keys{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+#pulse-wave .keys button{display:grid;place-items:center;min-height:53px;background:var(--tone);color:var(--ink);font-weight:850;font-size:23px}
+#pulse-wave .keys:has([aria-pressed=true]) button[aria-pressed=false]{opacity:.48;clip-path:inset(5px 0)}
+#pulse-wave .save{background:#edece3;color:#171817;width:100%;padding:0 14px;font-weight:750}
+#pulse-wave .save:disabled{background:#333434;color:#aaa}
+#pulse-wave .events,#pulse-wave .filters{gap:4px}
+#pulse-wave .events button,#pulse-wave .filters button,#pulse-wave form button{font-size:clamp(12px,3.5vw,14px);padding:8px 4px;background:var(--key);font-weight:650;text-align:center;overflow-wrap:anywhere}
+#pulse-wave .filters [aria-pressed=true],#pulse-wave form button{background:#e8e7de;color:#171716}
+#pulse-wave .add{font-size:13px;font-weight:650;min-width:48px;text-align:right}
+#pulse-wave form{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px}
+#pulse-wave input{background:#151616;padding:8px;flex:1;font-size:16px;cursor:text}
+#pulse-wave form button{padding:0 16px}
+#pulse-wave form small{width:100%}
+#pulse-wave footer{background:#e8e7de;color:#1a1a1a;padding:0 16px;font-size:14px;overflow-wrap:anywhere}
+#pulse-wave footer button{font-weight:800;min-width:48px;text-align:right}
+#pulse-wave [hidden]{display:none!important}
+#pulse-wave .history .line{font-size:13px;padding:5px 0;overflow-wrap:anywhere}
+#pulse-wave .history{padding-bottom:14px}
+#pulse-wave .yeargrid{display:grid;grid-template-columns:repeat(14,1fr);gap:3px;margin:12px 0}
+#pulse-wave .yeargrid button{min-height:0;aspect-ratio:1;width:100%}
+#pulse-wave .legend{display:flex;justify-content:space-between;gap:4px;margin:10px 0}
+#pulse-wave .legend button{display:flex;align-items:center;gap:6px;font-size:13px;min-width:58px}
+#pulse-wave .legend button[aria-pressed=false]{opacity:.55;text-decoration:line-through}
+#pulse-wave .mark{display:inline-block;width:10px;height:10px;background:var(--c)}
+#pulse-wave .m0{border-radius:50%}
+#pulse-wave .m2{transform:rotate(45deg);width:9px;height:9px}
+#pulse-wave .plot{display:block;width:100%;touch-action:pan-y;cursor:crosshair}
+#pulse-wave .read{padding:15px;background:#191a1a;margin-top:12px}
+#pulse-wave .read .line{margin-top:12px}
+#pulse-wave .read strong{font-size:19px;min-width:36px}
+#pulse-wave .read small{min-width:72px;text-align:right}
+#pulse-wave .period{margin:16px 0}
+#pulse-wave button:active:not(:disabled){filter:brightness(1.18)}
+#pulse-wave .scope{background:#161818;margin:0 -16px;padding:13px 12px 6px}
+#pulse-wave .plot{width:100%;height:310px;touch-action:pan-y;display:block;user-select:none}
+#pulse-wave .stepping{display:flex;align-items:center;justify-content:space-between;margin:9px 0 3px}
+#pulse-wave .stepping button{width:48px;text-align:center;font-size:23px;background:#323434}
+#pulse-wave .stepping b{font-size:21px;letter-spacing:-.035em}
+#pulse-wave .readings{padding:12px 0 4px;gap:6px}
+#pulse-wave .readings b{display:block;font-size:34px;letter-spacing:-.05em;font-weight:650}
+#pulse-wave .readings small{font-size:12px}
+#pulse-wave .readings span{display:flex;align-items:center;gap:7px;font-size:13px}
+#pulse-wave .legend button[aria-pressed=false]{text-decoration:none;opacity:.6}
+#pulse-wave .legend button[aria-pressed=false] i{background:#888}
+#pulse-wave .legend button[aria-pressed=true]{font-weight:700}
+</style>
+<script>
+(()=>{
+const root=document.getElementById('pulse-wave'),q=s=>root.querySelector(s),all=s=>[...root.querySelectorAll(s)],page=q('main'),notice=q('footer');
+const names=['Mood','Energy','Libido'],words=[['Very low','Low','Neutral','Good','Excellent'],['Exhausted','Low','Moderate','High','Very high'],['Absent','Low','Moderate','High','Very high']];
+const colors=[['#A72B42','#DC7848','#D9BF71','#86A76C','#3FC99A'],['#303C65','#465C9F','#7C8ECB','#C1C9FF','#E2FF64'],['#393343','#71465F','#AD5D87','#DF86B9','#FFB9DF']];
+const events=['Meal','Workout','Ejaculation','Caffeine','Nap','Meditation'];
+let view=0,metric=0,expanded=false,draft=[0,0,0],last=null,period=30,bin=7,visible=[true,true,true];
+const rows=[{time:'08:35',event:'Caffeine'},{time:'09:10',v:[3,4,2]},{time:'12:04',v:[4,4,3]},{time:'12:32',event:'Meal'},{time:'15:20',v:[4,2,3]}];
+const avg=a=>a.length?a.reduce((s,n)=>s+n,0)/a.length:null;
+const val=a=>avg(a)?.toFixed(1)??'—';
+const swatch=c=>'<i style="background:'+c+'"></i>';
+const dot='<span class="dots" aria-hidden="true"></span>';
+const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+function record(r){rows.push(r);last=r;draw();notice.hidden=false;q('footer span').textContent=(r.event||'Check-in')+' saved · '+r.time}
+q('footer button').onclick=()=>{if(last){rows.splice(rows.indexOf(last),1);if(last.v&&!draft.some(Boolean))draft=last.v.slice();last=null}notice.hidden=true;draw()};
+function update(){
+all('.metric').forEach((el,k)=>{
+el.querySelector('small').textContent=draft[k]?draft[k]+' · '+words[k][draft[k]-1]:'';
+el.querySelectorAll('button').forEach((b,j)=>b.setAttribute('aria-pressed',draft[k]===j+1))});
+q('.save').disabled=!draft.some(Boolean)
+}
+function today(){
+const logs=rows.filter(r=>r.v);
+page.innerHTML='<div class="meta">Daily averages</div><div class="three stats">'+names.map((name,k)=>'<div><span>'+name+'</span><b>'+val(logs.map(r=>r.v[k]).filter(Boolean))+'</b><div class="chips" aria-hidden="true">'+logs.map(r=>swatch(colors[k][r.v[k]-1]||'#454545')).join('')+'</div></div>').join('')+'</div>'+
+'<button class="line log" aria-expanded="'+expanded+'">'+logs.length+' check-ins'+dot+'Last at '+logs.at(-1).time+' '+(expanded?'−':'+')+'</button>'+
+(expanded?'<div class="history">'+rows.slice().map(r=>'<div class="line">'+r.time+dot+'<span>'+ (r.event?esc(r.event):r.v.map((v,i)=>v?names[i]+' '+v:'').filter(Boolean).join(' · '))+'</span></div>').join('')+'</div>':'')+
+'<div class="capture">'+names.map((name,k)=>'<div class="metric"><div class="line">'+name+'<small aria-live="polite"></small></div><div class="keys" role="group" aria-label="'+name+'">'+colors[k].map((c,j)=>'<button aria-label="'+name+' '+(j+1)+', '+words[k][j]+'" style="--tone:'+c+';--ink:'+(j<[1,2,3][k]?'white':'#111')+'"></button>').join('')+'</div></div>').join('')+'<button class="save line">Save check-in<span>16:42</span></button></div>'+
+'<div class="line"><span class="meta">Log event</span><button class="add" aria-expanded="false">+ Add</button></div><form hidden><input required  placeholder="Event name" aria-label="Event name"><button>Create</button><small role="alert" hidden></small></form><div class="three events">'+events.map(e=>'<button>'+esc(e)+'</button>').join('')+'</div>';
+q('.log').onclick=()=>{expanded=!expanded;today()};
+all('.metric').forEach((el,k)=>el.querySelectorAll('button').forEach((b,j)=>b.onclick=()=>{draft[k]=draft[k]===j+1?0:j+1;update()}));
+q('.save').onclick=()=>{if(!draft.some(Boolean))return;const v=draft;draft=[0,0,0];record({time:'16:42',v})};
+all('.events button').forEach(b=>b.onclick=()=>record({time:'16:42',event:b.textContent}));update();
+const f=q('form'),a=q('.add');a.onclick=()=>{f.hidden=!f.hidden;a.textContent=f.hidden?'+ Add':'Cancel';a.setAttribute('aria-expanded',!f.hidden);if(!f.hidden)q('input').focus()};
+f.onsubmit=e=>{e.preventDefault();const v=q('input').value.trim();if(!v||events.some(n=>n.toLowerCase()===v.toLowerCase())){q('form small').hidden=false;q('form small').textContent='Choose a unique, nonempty name.';return}events.push(v);today();all('.events button').at(-1).focus()}
+}
+let seed=123;const rand=()=>((seed=seed*16807%2147483647)/2147483647);
+const history=Array.from({length:361},(_,d)=>{
+ const samples=[];if(rand()<.06)return samples;
+ for(let j=3;j<12;j++){
+ if(rand()<.32)continue;
+ const t=j-3,base=[[2.5,3.1,3.8,3.7,3.1,3.4,4,3.8,3.3],[2.8,4.2,4.5,3.5,2.3,2.9,3.7,2.9,1.8],[2.2,3.1,2.6,2.2,2.1,2.8,3.5,4.2,4]];
+ samples.push({j,v:base.map((a,i)=>rand()<.1?0:Math.max(1,Math.min(5,Math.round(a[t]+.75*Math.sin(d*.15+i)+1.6*(rand()-.5)))) )})
+ }return samples
+});
+const days=()=>history.concat([rows.filter(r=>r.v).map(r=>({j:Math.floor(Number(r.time.slice(0,2))/2),v:r.v}))]);
+const filters=(labels,current)=>'<div class="three filters">'+labels.map(n=>'<button aria-pressed="'+(n===current)+'">'+n+'</button>').join('')+'</div>';
+function year(){
+ const av=days().map(day=>avg(day.map(r=>r.v[metric]).filter(Boolean))),valid=av.filter(Boolean);
+ page.innerHTML=filters(names,names[metric])+'<div class="meta period">2026 · '+valid.length+' days logged</div><div class="yeargrid"></div><div class="chips">'+colors[metric].map(swatch).join('')+'</div><p aria-live="polite">Annual average · '+val(valid)+'</p>';
+ all('.filters button').forEach((b,i)=>b.onclick=()=>{metric=i;year()});
+ for(let i=0;i<365;i++){const a=av[i],b=document.createElement('button'),label=new Date(2026,0,i+1).toLocaleDateString('en-US',{month:'short',day:'numeric'})+' · '+(a?a.toFixed(1):i>361?'Future':'No data');b.style.background=a?colors[metric][Math.round(a)-1]:i>361?'#171717':'linear-gradient(135deg,#444 46%,#888 46% 54%,#444 54%)';b.setAttribute('aria-label',label);b.onclick=()=>page.querySelector('p').textContent=label;q('.yeargrid').append(b)}
+}
+const ink=['#3FC99A','#A7B7FF','#F18FC5'],hour=j=>String(j*2).padStart(2,'0')+':00';
+const mark=i=>'<i class="mark m'+i+'" style="--c:'+ink[i]+'"></i>';
+function curve(a,x,y){
+ let path='',isolated=[];
+ for(let i=0;i<a.length;){
+ if(a[i]==null){i++;continue}
+ let j=i;while(j+1<a.length&&a[j+1]!=null)j++;
+ if(i===j){isolated.push(i);i++;continue}
+ const slopes=[];for(let t=i;t<j;t++)slopes.push(a[t+1]-a[t]);
+ const end=(u,v)=>Math.sign(u)*Math.max(0,Math.min(3*Math.abs(u),Math.sign(u)*(3*u-v)/2));
+ const m=slopes.length===1?[slopes[0],slopes[0]]:[end(slopes[0],slopes[1])];
+ if(slopes.length>1){
+ for(let t=1;t<slopes.length;t++){const l=slopes[t-1],r=slopes[t];m.push(l*r<=0?0:2*l*r/(l+r))}
+ m.push(end(slopes.at(-1),slopes.at(-2)))}
+ path+='M'+x(i)+' '+y(a[i]);
+ for(let t=i;t<j;t++)path+='C'+[x(t+1/3),y(a[t]+m[t-i]/3),x(t+2/3),y(a[t+1]-m[t-i+1]/3),x(t+1),y(a[t+1])].join(' ');
+ i=j+1
+ }return {path,isolated}
+}
+function rhythm(){
+ const ranges=[7,30,90],samples=days().slice(-period).flat();
+ const bins=Array.from({length:12},(_,j)=>names.map((n,i)=>samples.filter(r=>r.j===j&&r.v[i]).map(r=>r.v[i])));
+ page.innerHTML=filters(ranges.map(n=>n+' days'),period+' days')+'<div class="legend">'+names.map((n,i)=>'<button aria-pressed="'+visible[i]+'">'+mark(i)+n+'</button>').join('')+'</div><div class="scope"><svg class="plot" role="img" aria-label="Mean ratings from one to five by local time, grouped into two-hour intervals"></svg></div><div class="stepping"><button aria-label="Previous interval">‹</button><b></b><button aria-label="Next interval">›</button></div><div class="three readings" aria-live="polite"></div>';
+ all('.filters button').forEach((b,i)=>b.onclick=()=>{period=ranges[i];rhythm()});
+ const svg=q('.plot'),means=names.map((_,i)=>bins.map(bucket=>avg(bucket[i])));
+ const first=0;
+ bin=Math.max(first,bin);
+ function paint(){
+ const w=svg.getBoundingClientRect().width||320,step=(w-36)/(12-first),x=j=>22+(j-first+.5)*step,y=v=>276-(v-1)*64;
+ svg.setAttribute('viewBox','0 0 '+w+' 310');
+ let g='';
+ for(let v=1;v<=5;v++)g+='<path d="M22 '+y(v)+'H'+(w-14)+'" stroke="'+(v===3?'#3d4241':'#2c3030')+'"/><text x="2" y="'+(y(v)+4)+'">'+v+'</text>';
+ for(let j=first;j<=12;j++){const xx=x(j-.5);g+='<path d="M'+xx+' 20V276" stroke="#292c2c"/>';if((j-first)%2===0||j===12)g+='<text x="'+xx+'" y="300" text-anchor="middle">'+hour(j).slice(0,2)+'</text>'}
+ g+='<path d="M'+x(bin)+' 10V282" stroke="#b6bcb8" stroke-width="1"/>';
+ let dots='';
+ means.forEach((a,i)=>{
+ if(!visible[i])return;
+ const r=curve(a,x,y);
+ g+='<path d="'+r.path+'" fill="none" stroke="'+ink[i]+'" stroke-width="2.3" stroke-linecap="round"/>';
+ for(const j of new Set([...r.isolated,bin])){
+ if(a[j]==null)continue;
+ dots+='<g transform="translate('+x(j)+' '+y(a[j])+')" fill="'+ink[i]+'" stroke="#161818" stroke-width="1.5">'+(i===0?'<circle r="4.8"/>':'<rect x="-4" y="-4" width="8" height="8" transform="rotate('+(i===2?45:0)+')"/>')+'</g>'
+ }});
+ svg.innerHTML='<g fill="#b8bdb9" font-size="12">'+g+dots+'</g>';
+ q('.stepping b').textContent=hour(bin)+' – '+hour(bin+1);
+ q('.readings').innerHTML=names.map((n,i)=>'<div><span>'+mark(i)+n+'</span><b>'+(visible[i]?val(bins[bin][i]):'—')+'</b><small>'+(visible[i]?bins[bin][i].length+(bins[bin][i].length===1?' sample':' samples'):'Hidden')+'</small></div>').join('')
+ }
+ all('.legend button').forEach((b,i)=>b.onclick=()=>{if(visible[i]&&visible.filter(Boolean).length===1)return;visible[i]=!visible[i];all('.legend button').forEach((t,j)=>t.setAttribute('aria-pressed',visible[j]));paint()});
+ all('.stepping button').forEach((b,i)=>b.onclick=()=>{bin=first+(bin-first+(i?1:-1)+12-first)%(12-first);paint()});
+ function scrub(e){const r=svg.getBoundingClientRect(),next=Math.max(first,Math.min(11,first+Math.floor((e.clientX-r.left-22)*(12-first)/(r.width-36))));if(next!==bin){bin=next;paint()}}
+ svg.onpointerdown=e=>{svg.setPointerCapture(e.pointerId);scrub(e)};
+ svg.onpointermove=e=>{if(svg.hasPointerCapture(e.pointerId))scrub(e)};
+ paint();if(typeof ResizeObserver!=='undefined'){const observer=new ResizeObserver(()=>{if(svg.isConnected)paint();else observer.disconnect()});observer.observe(svg)}
+}
+function draw(){all('nav button').forEach((b,i)=>b.setAttribute('aria-pressed',i===view));[today,year,rhythm][view]()}
+all('nav button').forEach((b,i)=>b.onclick=()=>{view=i;draw()});draw()
+})();
+</script>
+</body></html>
