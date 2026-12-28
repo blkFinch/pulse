@@ -46,7 +46,13 @@ class PulseRepository internal constructor(
             UUID.randomUUID().toString(), RecordedObservation(time), eventTypeId, metadataJson = null,
             createdAt = time.instant, updatedAt = time.instant,
         )
-        dao.insertEvent(event)
+        database.withTransaction {
+            val eventType = dao.eventType(eventTypeId)
+            check(eventType == null || !eventType.archived) {
+                "Cannot log an archived event type."
+            }
+            dao.insertEvent(event)
+        }
         return event
     }
 

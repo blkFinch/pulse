@@ -27,6 +27,9 @@ internal interface PulseDao {
     @Query("SELECT * FROM events WHERE id = :id")
     suspend fun event(id: String): EventEntity?
 
+    @Query("SELECT * FROM event_types WHERE id = :id")
+    suspend fun eventType(id: String): EventTypeEntity?
+
     @Insert
     suspend fun insertCheckIn(checkIn: CheckInEntity)
 

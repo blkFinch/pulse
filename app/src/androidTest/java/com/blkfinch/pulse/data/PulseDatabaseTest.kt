@@ -120,6 +120,22 @@ class PulseDatabaseTest {
     }
 
     @Test
+    fun logEventRejectsArchivedTypeAndKeepsPriorOccurrenceReadable() = runBlocking {
+        val repository = PulseRepository(database, clock) { chicago }
+        val type = repository.observeEventTypes().first().first()
+        val first = repository.logEvent(type.id)
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE event_types SET archived = 1, active_name_key = NULL WHERE id = ?",
+            arrayOf(type.id),
+        )
+
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { repository.logEvent(type.id) }
+        }
+        assertEquals(listOf(first), repository.observeEvents(first.observation.localDate).first())
+    }
+
+    @Test
     fun editingAfterTravelMovesRecordedDayAndRetainsOriginalZone() = runBlocking {
         var currentZone = chicago
         val repository = PulseRepository(database, clock) { currentZone }
