@@ -65,38 +65,20 @@ Keep the first build simple. Skip Termux, a backend, and a plugin framework.
 
 **Interface and visual language**
 
-Original brutalist pixel-tracker interface, with an industrial / personal telemetry aesthetic. Draw on the simplicity of pixel journals and daily mood trackers and the observability conventions of Datadog.
+Keep the brutalist pixel-tracker aesthetic, drawing on the simplicity of pixel journals and the observability conventions of Datadog. A separate design-system PR will define typography, color palettes, spacing, component styling, reference mockups, and visual acceptance criteria. Once available, `design/DESIGN.md` will be the authoritative visual specification.
 
-- Near-black surfaces and strong contrast.
-- Monospaced headings and tabular numbers (e.g. IBM Plex Mono).
-- Hard-edged panels and square pixels.
-- Compact labels and minimal copy.
-- Distinct, ordered color ramps for the three metrics.
-- Use neutral gray for missing data and an empty or outlined cell for future dates.
+- Distinguish the three metrics, missing observations, and future dates. Colors for libido represent intensity only.
 - Avoid relying on color alone: show numeric ratings and textual descriptions in detail views; provide accessible descriptions for calendar cells.
 - Large enough touch targets, support for font scaling, and legible contrast.
 - Respect Android navigation and accessibility conventions.
-
-Suggested palette, to refine during implementation:
-
-| Purpose | Colors, low to high |
-|---|---|
-| Mood | #A72B42, #DC7848, #D9BF71, #86A76C, #3FC99A |
-| Energy | #303C65, #465C9F, #7C8ECB, #C1C9FF, #E2FF64 |
-| Libido | #393343, #71465F, #AD5D87, #DF86B9, #FFB9DF |
-| Background | #141414 |
-| Missing | #333333 |
-
-Colors for libido represent intensity only. Test contrast and distinguish missing observations from palette colors.
 
 ### Capture
 
 CAPTURE is the primary screen. Keep it compact. Open it manually at any time or from a local notification. Save the check-in and immediately return to the previous activity.
 
 - Three compact five-point rating controls: MOOD, ENERGY, LIBIDO.
-- One Save button and clear feedback.
-- Optional skip for each metric.
-- Build the button grid from active event types in the user's chosen order. Logging an event leaves unsaved ratings untouched.
+- Provide one Save button with clear feedback. Disable it whenever no metric is selected.
+- Build the button grid from active event types in the user's chosen order. Each tap logs an event immediately, even when Save is disabled, and leaves unsaved ratings untouched.
 - Keep event type management outside the one-tap capture path.
 - Offer timestamp correction and undo for events.
 - No mandatory notes, onboarding questionnaire, or analytics in the capture path.
@@ -113,7 +95,7 @@ Collect three independent subjective ratings on a 1–5 ordinal scale.
 
 The scales describe the user's present experience, not their worth, health status, or whether a rating is desirable. Libido intensity in particular is not scored as good or bad.
 
-Use unselected controls initially; a displayed default must never silently become a recorded observation. Store skipped ratings as null, not zero.
+Start with all controls unselected. The user can skip any metric by leaving it unselected. Store skipped ratings as null, never as zero or a default score.
 
 ### Event types
 
@@ -126,9 +108,11 @@ Events are timestamped observations independent of check-ins. Start with one-tap
 - Nap
 - Meditation
 
-The first three are essential defaults. Each tap records a separate occurrence, even on the same day. Offer undo and allow timestamp corrections afterward.
+Each tap records a separate occurrence, even on the same day. Offer undo and allow timestamp corrections afterward.
 
-In the first release, let the user create, rename, reorder, archive, and reactivate event types on the phone. Defaults and custom types behave alike. Archiving hides the button from CAPTURE and preserves the type and its history in YEAR, INSPECT, and exports.
+In the first release, let the user create, rename, reorder, archive, and reactivate event types on the phone. All six defaults can be renamed and archived just like custom types. Display names must be unique among active types, including when a type is reactivated.
+
+Archiving hides the button from CAPTURE and preserves the type and its history in YEAR, INSPECT, and exports.
 
 For example, the user can add LBRP once, log each practice with one tap, then select LBRP in YEAR to see the days it was recorded. This requires no code change or APK update.
 
@@ -139,7 +123,7 @@ Defer categories, notes, duration, and additional metadata. Keep quick capture f
 YEAR is a year-in-pixels overview with two modes. Each day gets one cell.
 
 - **Metrics** — Choose mood, energy, or libido. Color each day by its mean rating and show days logged and the annual average.
-- **Events** — Choose one event type, including archived types. Shade days by occurrence count and show both the number of distinct days recorded and total occurrences. A blank past day means no occurrence was logged. Whether the activity happened is unknown.
+- **Events** — Choose one event type, including archived types. Shade days using the count categories 1, 2, 3, 4, and 5+. Show the number of distinct days recorded and the exact total number of occurrences. A blank past day means no occurrence was logged. Whether the activity happened is unknown.
 
 Both modes share the same controls and calendar behavior.
 
@@ -177,8 +161,8 @@ Offer a compact layout in both modes with one unlabeled cell per day in chronolo
 RHYTHM charts average ratings by local time of day across a selected date range.
 
 - Show mood, energy, and libido as separate selectable series.
-- Default to the last 30 days; additionally support 7 and 90 days.
-- Group observations into configurable time buckets (initially two-hour bins).
+- Default to the last 30 local calendar days. Also offer 7 and 90 days. Each range includes the current partial day.
+- Group samples by recorded local time in 1-, 2-, or 4-hour buckets, defaulting to 2 hours. Align buckets to local midnight. For example, the first two-hour bucket runs from 00:00 up to but excluding 02:00.
 - Show sample counts and gaps; do not fabricate interpolated measurements.
 - Allow the user to discover time-of-day patterns such as typical afternoon energy declines.
 
@@ -198,8 +182,8 @@ Open INSPECT from YEAR for a single day.
 
 Use on-device notifications rather than remote push services.
 
-- Proposed default: five adjustable local check-in reminders spaced across waking hours, e.g. 09:00, 12:00, 15:00, 18:00, 21:00.
-- User can define reminder times, enabled days, and quiet hours, or disable reminders entirely.
+- Schedule reminders daily at 09:00, 12:00, 15:00, 18:00, and 21:00 local time by default.
+- Let the user configure reminder times, enabled days, and quiet hours, or disable reminders entirely.
 - Notification tap should deep-link to CAPTURE.
 - Use generic notification text such as "Time for a check-in" to avoid exposing sensitive metrics on the lock screen.
 - No penalty for dismissing or missing a prompt.
@@ -252,7 +236,7 @@ CREATE TABLE events (
 CREATE INDEX events_by_type_and_date ON events(event_type_id, local_date);
 ```
 
-Use a stable UUID for each event type. Seed the defaults once with fixed IDs. Renaming a type changes its display name everywhere while preserving the identity and timestamps of every occurrence.
+Generate UUIDv4 IDs for new check-ins, event occurrences, and custom event types. Seed the six default event types once with fixed UUIDs shared across installations. Renaming a type changes its display name everywhere while preserving its ID and the identity and timestamps of every occurrence.
 
 Stable UUIDs permit later export, import, deduplication, and integration. Keep UTC timestamps and the local date/time context at the time of observation, so travel and daylight saving transitions do not silently rewrite historical days. Recompute derived time fields when a user edits an observation's timestamp.
 
@@ -262,7 +246,7 @@ Stable UUIDs permit later export, import, deduplication, and integration. Keep U
 - If count is zero, the average is null.
 - Metric pixels use the daily mean rounded to the nearest whole-number palette category, with half values rounded upward. Show the mean to one decimal place in INSPECT.
 - Event pixels count occurrences grouped by `event_type_id` and recorded `local_date`. Count directly from events so multiple check-ins cannot inflate the total and days without ratings still appear.
-- Annual average = mean of the available daily means, giving each logged day equal weight; show the number of included days. Do not treat missing days as zero.
+- Annual average = mean of the unrounded daily means, giving each logged day equal weight. Exclude missing days. In YEAR, display the annual average to one decimal place and show the number of included days.
 - Rhythm chart = arithmetic mean of non-null raw ratings in each selected local-time bucket, with counts. Document that more frequent logging can weight the result toward heavily sampled days.
 - Preserve full raw values; summaries are reproducible.
 - Ratings are ordinal, so arithmetic averages are a practical descriptive convention, not a precise clinical measurement.
@@ -289,7 +273,7 @@ Export every stored field of the three tables, including UUIDs, creation and upd
 
 Document the format alongside the app with synthetic examples. Use UTF-8 CSV with a header row, standard quoting for commas, quotes and line breaks, and empty fields for nulls. Use ISO 8601 dates and times, `Z` for UTC instants, and signed minutes for offsets. Document column meanings, rating scales, and the join from `events.event_type_id` to `event_types.id`.
 
-Restore from JSON. Validate the format version, IDs, references, and values before changing local data. Confirm any replacement of existing records, apply the restore atomically, and prevent duplicate records or default types on repeated restore.
+Restore the full snapshot from `backup.json`. Validate the format version, IDs, references, and values, then ask the user to explicitly confirm replacement of all local records, event types, and settings. Apply the replacement atomically. Any failure or cancellation leaves local data unchanged. Repeated restores must not duplicate records or default types. Defer merging snapshots to a later release.
 
 ### Privacy
 
@@ -356,33 +340,32 @@ A milestone is complete when every exit criterion for that milestone is met. The
 ### Acceptance criteria
 
 - Capturing three ratings takes under ten seconds in ordinary use.
-- Recording an event requires no rating entry and can be done more than once per day.
+- With all ratings unselected, Save is disabled and event logging still works. Select only mood, log another event, then save. Mood retains its selected value and the other two ratings are null.
+- Every default can be renamed and archived. Creating, renaming, or reactivating a type cannot produce duplicate active names.
 - Create LBRP on the phone. Log it twice on a day with several check-ins and once on a day without any. Both YEAR layouts show two days and three occurrences. INSPECT shows each timestamp and leaves missing ratings blank.
 - Rename and archive LBRP. Its button disappears, its history remains available under the same ID, and reactivation restores the button.
-- A skipped metric never creates a synthetic value.
+- Log six occurrences of one type on a single day. Both YEAR layouts show the 5+ category and count all six occurrences.
 - Year pixels match independently calculated daily means.
 - Switching metrics updates averages, missing states, and sample counts.
-- A day with ratings 1 and 5 displays mean 3; a missing day displays no average.
+- A day with ratings 1 and 5 displays a mean of 3.0 in INSPECT. If it is the only logged day for that metric, YEAR shows an annual average of 3.0. A missing day displays no average.
 - A day with mood ratings but no libido ratings appears in MOOD and remains missing in LIBIDO.
+- With two-hour buckets, RHYTHM groups 01:59 and 02:00 into separate buckets. All three date ranges include samples recorded so far today.
 - Leap years, timezone travel, and daylight saving transitions have test coverage.
 - Notifications do not require a server; declining notification permission does not break manual capture.
 - Edits and deletions update derived charts immediately.
 - CSV row counts match the snapshot. An independent reader can join every occurrence to its type and reproduce daily counts and metric means, including nulls, archived types, and labels containing commas or quotes.
-- Restoring the same JSON backup twice preserves values, timestamps, IDs, metadata, event types, and settings without duplicates. Invalid backups leave existing data unchanged.
+- After a confirmed restore, local records absent from the snapshot are gone and settings match the backup. Restoring the same JSON backup twice preserves values, timestamps, IDs, metadata, event types, and settings without duplicates. Invalid, cancelled, or failed restores leave existing data unchanged.
 - An in-place signed APK update with a Room migration preserves all existing observations and event type references.
 - All essential functionality is available in airplane mode after installation.
 - No data leaves the device without a deliberate export or explicitly authorized future integration.
 
 ## Open questions
 
-- **Capture.** How should Save behave when all three controls are unselected? The schema rejects an empty check-in.
-- **Event types.** What does “essential” mean for the first three defaults, given that all types can be renamed and archived? Which fixed UUIDs identify the six defaults? Can two types share a display name?
-- **Year view.** Which count ranges and shades form the event legend? How should the annual average be rounded for display?
-- **Rhythm.** Which bucket widths are available beyond two hours? Where do bins start and end? Do the 7-, 30-, and 90-day ranges include the current partial day?
+- **Event types.** Which fixed UUIDs identify the six defaults?
 - **Inspect.** Which time zone applies when correcting a timestamp after travel? How should the user distinguish the two occurrences of a repeated local time during a daylight saving transition?
-- **Notifications.** Which reminder times, enabled days, and quiet hours ship by default? When should a delayed reminder outside quiet hours be dropped? How should the schedule handle skipped or repeated local times?
-- **Data model.** How are check-in and occurrence IDs generated? What precision and validation rules apply to stored timestamps?
-- **Export and restore.** What are the exact JSON structures and initial format versions? How are unsupported versions handled? Does restore replace the full local snapshot or reconcile records by ID? What happens to local-only records and settings?
+- **Notifications.** What quiet hours, if any, apply by default? When should a delayed reminder outside quiet hours be dropped? How should the schedule handle skipped or repeated local times?
+- **Data model.** What precision and validation rules apply to stored timestamps?
+- **Export and restore.** What are the exact JSON structures and initial format versions? How are unsupported versions handled?
 - **Personal release.** Which permanent application ID will be used before recording personal data? Which open-source license will apply before public distribution?
 
 ## Glossary
