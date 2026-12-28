@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Pulse</string>
+    <string name="today_title">Today</string>
+    <string name="today_empty">No check-ins today</string>
+</resources>
