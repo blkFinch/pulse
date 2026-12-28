@@ -53,9 +53,9 @@ For UI changes, attach ordinary and edge-state renders. Check narrow widths, lar
 
 After M1.6, add `domain/YearSummary.kt` and extend `data/{PulseDao,PulseRepository}.kt` with observable date-range queries.
 
-Compute daily mean/count from each metric’s non-null samples. Compute annual mean from unrounded daily means, weighting each logged day equally. Round to nearest integer with half upward only for the pixel category. Count events directly by event type and recorded local date. A past event day without records is blank, with no claim the event did not happen.
+Reuse M1.3’s `domain/DailyAggregation.kt` for each metric’s daily mean and count. Average the unrounded means of days with samples, giving each such day equal weight. Round half up to the nearest integer only for the pixel category. Count events directly by event type and recorded local date. A past event day without records is blank, with no claim the event did not happen.
 
-In `DailyAggregationTest.kt`, check null for no samples and category 3 for 2.5. Mood 1 and 5 on the only logged day give 3.0 daily and annually while Libido stays missing. Add a second day with one 5 and expect 4.0 annually. Include an event-only leap day.
+In `YearSummaryTest.kt`, reuse the M1.3 fixture. Expect an annual Mood mean of 3.0 and no Libido mean. Add a second day with one Mood 5 and expect 4.0 annually. An event-only leap day leaves that average unchanged. Separately verify that a daily mean of 2.5 produces pixel category 3 while the annual mean for that day alone remains 2.5.
 
 ### 2.2 Year
 
@@ -95,7 +95,11 @@ Use inexact AlarmManager at 09:00, 12:00, 15:00, 18:00 and 21:00 local time by d
 
 Proposed defaults leave quiet hours unset, skip nonexistent local slots and use the earlier offset for repeated slots. Drop deliveries over 60 minutes late. Recheck permission and current settings before posting. Dismissal creates no record.
 
-Use `ReminderSchedulerTest.kt` for reset events, overnight quiet hours, disabled days, DST and 60 versus 61 minutes late. Device test `ReminderEntryTest.kt` covers denial, dismissal and the actual notification route. On S24 verify generic text, reboot recovery and three ratings plus Save returning to the prior activity in under ten seconds.
+On every alarm, `ReminderReceiver` loads current settings and asks `ReminderScheduler` to replace the pending one-shot alarm before deciding whether to post. Select the first eligible slot strictly after the current time, skipping disabled days and quiet hours. Use one stable PendingIntent identity so repeated scheduling replaces the same alarm. Cancel it if reminders are off or no slot is eligible. Suppressing a quiet, late or permission-denied delivery must leave the next eligible alarm scheduled.
+
+In `ReminderSchedulerTest.kt`, advance a fake clock without reopening Pulse. Post at 09:00, then deliver the noon alarm at 12:15 during quiet hours of 12:10–13:00. Expect no noon post and exactly one alarm pending for 15:00. Fire it and verify exactly one 15:00 post and one pending 18:00 alarm. Deliver that alarm at 19:01 and verify no post and one pending 21:00 alarm. Also cover reset events, overnight quiet hours, disabled days, DST and the 60-minute cutoff.
+
+Device test `ReminderEntryTest.kt` covers denial, dismissal and the actual notification route. On S24 verify generic text, reboot recovery and three ratings plus Save returning to the prior activity in under ten seconds.
 
 ## Milestone 4 — Restore and release
 
@@ -120,7 +124,7 @@ Run unit/connected suites. Verify airplane-mode flows, minimal permissions, back
 | Under-10-second capture, nullable partial ratings, draft retention | M1.3 tests and M3.2 timed S24 use |
 | Repeated independent events, LBRP, stable type history and exact undo | M1.4 tests, M2.1–2.3 fixture |
 | Stable IDs, timestamp context, safe migrations | M1.2 and M1.6 tests |
-| Daily/annual rules, both Year modes, leap/missing/future states | M2.1–2.2 tests |
+| Daily/annual rules, both Year modes, leap/missing/future states | M1.3 daily aggregation and M2.1–2.2 Year tests |
 | Inspect order, event-only days and edits refresh views | M2.3 tests |
 | Rhythm counts, bucket edges and no synthetic readings | M3.1 tests |
 | Local reminders, no missed observations, offline manual capture | M3.2 tests and S24 |

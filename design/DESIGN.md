@@ -48,4 +48,6 @@ In Compose, translate the JSON values once into named theme roles. Keep rating p
 
 Open Today, tap a swatch twice, then select only Mood and log Meal. Try adding a custom key. In Year, change the metric. In Rhythm, drag across the plot or step through intervals and toggle a series.
 
-The demo uses invented observations, a fixed clock and in-memory changes. Reload to reset. It illustrates the compact metric grid and two-hour chart. It stays on Today after Save and illustrates adding a key inline. In Android, follow the spec for returning after capture and keep event management separate. The demo omits notification entry, month rows, event history mode, full Inspect, other bucket widths and settings. Its small calendar targets require an accessible alternative in production. Never copy its synthetic data, temporary zero sentinel or storage logic into the app.
+The demo uses invented observations, a fixed clock and in-memory changes. Reload to reset. It illustrates the compact metric grid and two-hour chart. It stays on Today after Save and illustrates adding a key inline. In Android, a successful manual save clears the draft and refreshes Today. Saving from a notification returns immediately to the previous activity. Keep event management separate.
+
+The demo omits notification entry, month rows, event history mode, full Inspect, other bucket widths and settings. Its small calendar targets require an accessible alternative in production. Never copy its synthetic data, temporary zero sentinel or storage logic into the app.

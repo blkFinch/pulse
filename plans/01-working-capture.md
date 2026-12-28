@@ -24,9 +24,13 @@ Inject a clock/time-zone source so tests can use fixed values. Create observatio
 
 ## 1.3 Today and Capture
 
-Add `ui/capture/{CaptureScreen,CaptureViewModel,CaptureForm}.kt`, `ui/today/TodayScreen.kt` and `CaptureActivity.kt`. Register the dedicated activity in the manifest and wire Today in `ui/PulseNav.kt`. Exercise dedicated entry with a test intent until M3.2 supplies the notification.
+Add `ui/capture/{CaptureScreen,CaptureViewModel,CaptureForm}.kt`, `ui/today/{TodayScreen,TodayViewModel}.kt` and `CaptureActivity.kt`. Register the dedicated activity in the manifest and wire Today in `ui/PulseNav.kt`. Exercise dedicated entry with a test intent until M3.2 supplies the notification.
 
 Map tokens to named Compose theme roles. Use square flat surfaces, system sans with tabular figures, 16 dp content gutter and neutral actions. Place Pulse/date above Today, Year and Rhythm navigation.
+
+Add `domain/DailyAggregation.kt` and use it in Today’s ViewModel. For each recorded local date, return each metric’s non-null sample count and unrounded mean. When the count is zero, return a null mean. Use this same calculation in Year and Inspect.
+
+In `DailyAggregationTest.kt`, supply two check-ins on one date with Mood 1 and 5 and Libido skipped both times. Expect Mood 3.0 with two samples and Libido with zero samples and no mean. An empty day gives zero samples and no mean for every metric.
 
 Today shows each metric’s daily mean to one decimal, one small square per check-in oldest first with a missing slot per skipped metric, check-in count/latest time, and expandable raw history. Exclude events from the squares. With no check-ins, show “No check-ins today” and omit the time. Keep event history visible on event-only days.
 
