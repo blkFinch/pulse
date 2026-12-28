@@ -18,7 +18,7 @@ Build a private, offline-first Android app for a Galaxy S24. The user can indepe
 
 ## Delivery order
 
-The repository contains documentation and a browser prototype. All Android paths, tests and commands are proposed. There is no build or CI yet. Start with [Milestone 1 implementation steps](plans/01-working-capture.md). Merge numbered steps in order within each milestone.
+Follow the [Milestone 1 implementation steps](plans/01-working-capture.md). Merge numbered steps in order within each milestone.
 
 | Milestone | Pull requests | Exit evidence |
 | --- | --- | --- |
@@ -29,14 +29,23 @@ The repository contains documentation and a browser prototype. All Android paths
 
 Use the proposed namespace `com.blkfinch.pulse`. Kotlin paths below start at `app/src/main/java/com/blkfinch/pulse/`. Prefix test filenames with `app/src/test/java/com/blkfinch/pulse/` for JVM tests and `app/src/androidTest/java/com/blkfinch/pulse/` for device tests. Brace lists expand to individual files.
 
-After the wrapper exists, run these proposed commands from the repo root. Use `./gradlew` with the same tasks on Linux or macOS.
+### Verification
+
+**GitHub Actions is the primary verification environment for Pulse.** The [CI.1 setup plan](plans/ci.md) defines the Android CI workflow on a standard GitHub-hosted Linux runner. Open implementation PRs as drafts so CI can run. Before marking a PR ready, verify that Android CI passed on the latest revision and link the run in the PR. While CI setup is pending, record the missing check and keep the PR in draft.
+
+The workflow runs the following command from the repository root. Local builds are optional. If the Windows sandbox blocks Gradle, use the PR workflow and skip manual toolchain setup.
+
+~~~sh
+./gradlew --no-daemon --stacktrace :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest
+~~~
+
+The last task compiles the instrumentation APK. For database, platform and UI changes, also run the device tests on a connected device or emulator.
 
 ~~~powershell
-.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 .\gradlew.bat :app:connectedDebugAndroidTest
 ~~~
 
-The first command must pass for every implementation PR. Run the second for database, platform and UI changes. It requires a connected device or emulator. Use the S24 for capture timing, notification behavior, accessibility, and signed upgrade checks. Record the device, OS, viewport, font scale, and checks run in the PR. Use synthetic data for all verification.
+Keep the PR in draft while required device checks are pending. Use the S24 for capture timing, notification behavior, accessibility, and signed upgrade checks. Record the device, OS, viewport, font scale, and checks run in the PR. Use synthetic data for all verification.
 
 ## Contracts to establish first
 
