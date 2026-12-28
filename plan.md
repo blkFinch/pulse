@@ -1,25 +1,33 @@
 # Pulse implementation plan
 
-Build a private Android app that lets the user record mood, energy, libido, and events in seconds, then inspect the original observations behind a pattern. A three-rating check-in should take under ten seconds on the Galaxy S24. A user should be able to add LBRP without a new APK, record it more than once a day, find those days in Year, and take the raw data out in a documented export.
+[Intent](intent.md) explains the product goals. [spec.md](spec.md) is the source of truth for product behavior, data, privacy, and acceptance criteria. The native UI follows [design/DESIGN.md](design/DESIGN.md), [design/components.md](design/components.md), and [design/tokens.json](design/tokens.json). Use [the prototype](design/prototypes/pulse.html) for visual comparison and [the review rubric](design/review-rubric.md) for device review. Prototype storage, sample records, inline event creation, and navigation do not define Android behavior.
 
-[Product spec](spec.md) defines behavior, data, and release gates. [Intent](intent.md) explains the product boundaries. Use [the design system](design/DESIGN.md), [component states](design/components.md), [tokens](design/tokens.json), and [review rubric](design/review-rubric.md) for the UI. Compare renders against the [offline prototype](design/prototypes/pulse.html). Follow the written requirements for notification entry, separate event management, calendar modes, and native persistence.
+## Product outcome
 
-## Start here
+Build a private, offline-first Android app for a Galaxy S24. The user can independently record nullable mood, energy, and libido ratings or repeated timestamped events, inspect the records over time, and export a full snapshot. Missing data stays distinct from low ratings. LBRP can be added on the phone and shown by day without an APK update.
 
-The plan branch contains documentation and the browser prototype. There is no Android project, test suite, or CI yet. Paths and commands below are proposed. Start with PR 1 after this plan merges. Use one Android app module with Kotlin, Compose, Room, ViewModels, and Flow. Keep first-release work offline and free of accounts, analytics, network permissions, and health integrations. Observatory can consume the exported data later.
+## Shared implementation decisions
 
-| Milestone | Build in this order | Exit evidence |
+- Use Today, Year, and Rhythm as the main destinations. Today contains manual capture. A notification opens the same empty capture form without Today summaries. Manual save clears the draft and refreshes Today. A notification-originated save returns to the activity that was open before the notification.
+- Use Kotlin, Compose, Room/SQLite, repository-backed ViewModels and Flow. Derive summaries from stored raw rows.
+- Use min SDK 34 and the latest stable compile/target SDK. Choose the permanent application ID before personal records exist.
+- Store UTC instant, recorded local date/time, zone ID and offset together. Keep event type UUIDs stable and seed the six defaults once with fixed UUID constants.
+- Keep reminder preferences in local settings data so restore can replace them atomically with records. Room schema version and export format version are separate.
+- Milestone 1 includes custom event type management and full CSV export. Export one SAF ZIP containing `manifest.json`, `checkins.csv`, `events.csv`, `event_types.csv`, and versioned `backup.json`.
+- Keep the first release offline with no INTERNET permission, backend, cloud sync, telemetry, account, analytics, health API integration or LLM.
+
+## Delivery order
+
+The repository contains documentation and a browser prototype. All Android paths, tests and commands are proposed. There is no build or CI yet. Start with [Milestone 1 implementation steps](plans/01-working-capture.md). Merge numbered steps in order within each milestone.
+
+| Milestone | Pull requests | Exit evidence |
 | --- | --- | --- |
-| 1 · Working capture | PR 1 foundation → PR 2 capture and records → PR 3 export | Installable debug APK, signed in-place upgrade with synthetic data, and a readable snapshot |
-| 2 · Pixel tracker | PR 4 Year and Inspect | Both calendars reproduce the same counts and averages and open the same underlying records |
-| 3 · Rhythm and reminders | PR 5 Rhythm, then PR 6 alarms | Raw-sample bucket tests and hardware reminder checks |
-| 4 · Personal release | PR 7 restore and release verification | Restore and migration tests, airplane mode checks, and a week of device use |
+| [1 · Working capture](plans/01-working-capture.md) | 1.1 shell → 1.2 storage → 1.3 capture → 1.4 events and edits → 1.5 export → 1.6 signed upgrade | Installable APK, durable synthetic records and independently readable export |
+| 2 · Pixel tracker | 2.1 aggregation → 2.2 Year → 2.3 Inspect | Both grids open the same records and agree on totals |
+| 3 · Rhythm and reminders | 3.1 Rhythm → 3.2 reminders | Raw bucket counts and timed notification capture on S24 |
+| 4 · Personal release | 4.1 restore → 4.2 release checks | Atomic replacement, offline use and a week on device |
 
-PR 1 owns the manifest, dependencies, theme, and first Room schema. PR 2 and PR 6 share capture navigation and the manifest. PR 3 and PR 7 share the snapshot codec and Settings. PR 4 and PR 5 share aggregation and chart presentation. Merge in order where those files overlap.
-
-### Repository conventions and checks
-
-Use `app/src/main/java/com/blkfinch/pulse/` for the proposed Kotlin files below. Paths under `test/` and `androidTest/` are relative to `app/src` and use the same package tree. Keep generated Room schemas in `app/schemas/`. Before the first personal install, confirm the permanent application ID. This plan proposes `com.blkfinch.pulse`.
+Use the proposed namespace `com.blkfinch.pulse`. Kotlin paths below start at `app/src/main/java/com/blkfinch/pulse/`. Prefix test filenames with `app/src/test/java/com/blkfinch/pulse/` for JVM tests and `app/src/androidTest/java/com/blkfinch/pulse/` for device tests. Brace lists expand to individual files.
 
 After the wrapper exists, run these proposed commands from the repo root. Use `./gradlew` with the same tasks on Linux or macOS.
 
@@ -28,7 +36,7 @@ After the wrapper exists, run these proposed commands from the repo root. Use `.
 .\gradlew.bat :app:connectedDebugAndroidTest
 ~~~
 
-The first command must pass for every implementation PR. The second requires a connected device or emulator. Use the S24 for capture timing, notification behavior, accessibility, and signed upgrade checks. Record the device, OS, viewport, font scale, and checks run in the PR. Use synthetic data for all verification.
+The first command must pass for every implementation PR. Run the second for database, platform and UI changes. It requires a connected device or emulator. Use the S24 for capture timing, notification behavior, accessibility, and signed upgrade checks. Record the device, OS, viewport, font scale, and checks run in the PR. Use synthetic data for all verification.
 
 ## Contracts to establish first
 
@@ -37,92 +45,88 @@ The first command must pass for every implementation PR. The second requires a c
 - **Observation time.** Store the UTC instant and the recorded local date, time, IANA zone, and signed offset together. Use millisecond precision and ISO 8601 in exports. Read the clock once per record. Day views group by the stored local date. Timelines order by UTC instant with ID as a stable tie-breaker. Edit in the record's original zone, reject nonexistent spring-forward times with a correction hint, and require an explicit offset for ambiguous fall-back times. Show both offsets where repeated local labels would otherwise be indistinguishable.
 - **Snapshot consistency.** Keep records, event types, and user settings in Room. Export one transactional read. Restore one transactional replacement, then refresh externally scheduled reminders after commit. Replacing tables and preferences in separate stores was considered. A crash between those writes could leave mixed data and settings. Keep the data transaction together and reconcile alarms on startup so a scheduling failure can recover independently.
 
-## PR 1 · Installable shell and storage
+For UI changes, attach ordinary and edge-state renders. Check narrow widths, large text, visible focus, system insets and TalkBack against the rubric. Keep Save, Undo and alternatives to precision gestures reachable.
 
-**Prerequisite:** Approved plan. Verify installed SDK tools and choose compatible stable AGP, Kotlin, Compose, and Room versions. Target the latest stable Android SDK when implementing. Set minSdk to 34.
+## Milestone 2 — Year and Inspect
 
-1. Add `settings.gradle.kts`, `build.gradle.kts`, `gradle/libs.versions.toml`, the wrapper, `app/build.gradle.kts`, and `.gitignore`. Ignore local SDK paths, build outputs, signing material, and personal exports. Commit the wrapper and schema files.
-2. Add `app/src/main/AndroidManifest.xml`, `app/src/main/res/xml/backup_rules.xml`, and `data_extraction_rules.xml` in the same resource directory. Use app-private storage, disable cloud backup, and exclude sensitive records from device transfer. Inspect the merged manifest for permissions.
-3. Add `MainActivity.kt`, `PulseApplication.kt`, `ui/PulseNav.kt`, and `ui/theme/PulseTheme.kt`. Use named token roles, square surfaces, system sans, neutral action controls, visible focus, and Android insets. Show Today first. Reveal Year and Rhythm as they ship.
-4. Add `data/PulseDatabase.kt`, `data/PulseEntities.kt`, `data/PulseDao.kt`, `data/PulseRepository.kt`, `data/DefaultEventTypes.kt`, and `domain/ObservationTime.kt`. Create schema v1 with check-ins, event types, events, and typed settings. Index day queries and event type/date lookup. Seed Meal, Gym / workout, Ejaculation, Caffeine, Nap, and Meditation on database creation, including for fresh tests. Enforce valid references, at least one valid rating, and transactional writes. Commit exported Room schema and require explicit migration paths for later versions.
+### 2.1 Aggregations
 
-**Proof:** `androidTest/PulseDatabaseTest.kt` opens and reopens the DB, checks six stable default IDs, rejects a dangling event reference and duplicate active keys, and verifies a Mood-only check-in survives with null Energy and Libido. `test/ObservationTimeTest.kt` covers a travel edit, DST gap and overlap, and UTC/local round trips. Build and launch the debug APK in airplane mode.
+After M1.6, add `domain/YearSummary.kt` and extend `data/{PulseDao,PulseRepository}.kt` with observable date-range queries.
 
-## PR 2 · Capture, event types, and daily records
+Compute daily mean/count from each metric’s non-null samples. Compute annual mean from unrounded daily means, weighting each logged day equally. Round to nearest integer with half upward only for the pixel category. Count events directly by event type and recorded local date. A past event day without records is blank, with no claim the event did not happen.
 
-**Prerequisite:** PR 1. Add `ui/capture/{CaptureScreen,CaptureViewModel,CaptureForm}.kt`, `ui/today/TodayScreen.kt`, `ui/events/ManageEventTypesScreen.kt`, and `ui/records/DailyRecordsScreen.kt`. Wire these in `PulseNav.kt`.
+In `DailyAggregationTest.kt`, check null for no samples and category 3 for 2.5. Mood 1 and 5 on the only logged day give 3.0 daily and annually while Libido stays missing. Add a second day with one 5 and expect 4.0 annually. Include an event-only leap day.
 
-1. Show Today with an immediately reachable inline Capture form, daily means, aligned sample chips, and expandable history. Show “No check-ins today” when empty and keep event-only history reachable. Use a second entry mode with the same form and an empty draft. Open it directly without averages when launched by a reminder.
-2. In Mood, Energy, Libido order, show five glyph-free rating blocks, score and descriptor on selection, and tap-again clear. Dim and inset unselected blocks without shrinking their 48 × 48 dp hit areas. Give dim rating keys a visible edge where they blend into the surface. Disable Save for an empty draft and while its write is pending. After a committed inline Save, clear and refresh Today. After a committed dedicated Capture Save, finish that entry and return to its caller. This is the proposed resolution of the spec's return behavior for embedded Today.
-3. Generate event keys from active definitions in saved order. Every tap writes an occurrence without saving or clearing ratings. Bind Undo to the specific occurrence ID shown. If a newer receipt replaces an older one, Undo applies to the visible receipt. A failed event or undo shows a retryable error and leaves the draft alone.
-4. Put event type creation, rename, reorder, archive, and reactivation in Manage. Surface duplicate active names inline. When all types are archived, keep Add and Manage reachable. Add a chronological daily list with separate actions on each record. Apply the timestamp contract on edit. Recompute readouts from the affected old and new days. Ask before deleting from history.
+### 2.2 Year
 
-**Proof:** `test/CaptureViewModelTest.kt` checks empty Save, select/clear, one write on repeated Save while pending, failed-save retry, and one Mood sample plus nulls after two Meal taps and one Undo. `androidTest/DailyRecordsTest.kt` verifies both entry modes, unique-name conflicts including reactivation, archive identity, long labels, event-only days, and edits that move a record between days.
+Feed M2.1 summaries into `ui/year/{YearScreen,YearViewModel}.kt` and expose Year in `ui/PulseNav.kt`. Show included days and annual mean to one decimal for metrics, distinct days and exact occurrences for events.
 
-## PR 3 · Snapshot export and signed upgrade
+Implement year navigation, Metrics/Events mode, metric or active/archived type selector, Months/Compact layout, legend and totals. Preserve year and selection across layout switches. Months is 12 rows by up to 31 days with impossible dates absent. Compact is Jan 1 onward in 14 columns with 365/366 days. Missing is slashed gray, future is dark recess, invalid is absent. Provide full-size date navigation and Open day action.
 
-**Prerequisite:** PR 2. Add `data/export/{SnapshotV1,SnapshotCodec,SnapshotExporter}.kt`, `ui/settings/SettingsScreen.kt`, `docs/export-format.md`, and `docs/install.md`. Add a Settings action in the app header. Put Export in Settings in this milestone.
+Switch from Mood to missing Libido and verify the mean, count and pixel state all change. Add `YearViewModelTest.kt` and device test `YearScreenTest.kt` for selection, exact totals, leap day, missing/future/invalid/rating-1 distinction, and accessible date/value labels.
 
-1. Read all records, definitions including archived types, and settings in one read transaction. Use Android's Create Document picker for a ZIP. Explain that other apps or sync services can read the exported file. Report success after the stream closes. On cancellation keep local data intact. On write failure explain that the destination may contain an incomplete file.
-2. Define format version 1 before shipping the first export. The ZIP contains `manifest.json`, `checkins.csv`, `events.csv`, `event_types.csv`, and `backup.json`. Define manifest fields `format_version`, `exported_at_utc`, `full_snapshot`, and per-CSV `row_counts`. Use the same version in backup JSON with collections named `checkins`, `events`, and `event_types`, and a `settings` object. Snapshot record fields follow the spec's logical table names and field types. Include reminder settings even before the scheduler ships. Document JSON nulls, stable keys, the type ID join, complete column order, ISO times, signed minute offsets, and UTF-8 CSV quoting. Publish a synthetic example. Document that unsupported versions will be rejected on restore.
-3. Confirm the application ID and dedicated signing key before capturing personal data. Keep the key and backup outside Git. Install a signed APK with synthetic records and install a second APK with the same ID and signer and a higher version code. Compare before and after. Track schema changes and add migration tests wherever applicable.
+### 2.3 Inspect
 
-**Proof:** `test/SnapshotCodecTest.kt` checks headers, nulls, quoted labels with line breaks, complete fields, archived types, metadata, and time fields. `androidTest/SnapshotExporterTest.kt` checks coherent row counts, cancellation, and write errors. Independently join the exported CSVs and reproduce the known daily counts and means. Record restart and signed upgrade results in the PR.
+Add `ui/inspect/{InspectScreen,InspectViewModel}.kt` and wire `ui/PulseNav.kt` to pass the M2.2 date and optional type ID. Reuse M1.4 editing and deletion.
 
-## PR 4 · Year and Inspect
+Open Inspect from valid Year dates. Show daily averages/counts, discrete rating samples, a separate event lane, and all raw entries oldest first. Carry selected event type from Year and highlight it with shape and label. Keep coincident entries independently reachable and show event-only days. Edit/delete updates derived data immediately. Back restores Year selection and scroll.
 
-**Prerequisite:** PR 3. Add `domain/YearSummary.kt`, `ui/year/{YearScreen,YearViewModel}.kt`, and `ui/inspect/InspectScreen.kt`. Use the existing records actions and reactive repository.
+In device test `YearInspectTest.kt`, log LBRP twice on a day with several check-ins and once on an event-only day. Expect two days and three occurrences in both layouts, exact times and blank ratings on the second day. Rename and archive the type, verify history by ID, then reactivate it. In a separate fixture verify six events show 5+ and total six in both layouts. Check Back restores scroll. In `InspectViewModelTest.kt` verify moving or deleting a sample updates both affected dates.
 
-1. Compute each daily mean from non-null samples of its metric. Round half up only for pixel category. Average the unrounded logged-day means equally for the annual figure and show one decimal. Compute event counts directly from occurrences by type and recorded local date. Include archived types, exact yearly totals, and distinct logged days. Shade five or more events as 5+.
-2. Provide year navigation, Metrics and Events selectors, and Months and Compact layouts that preserve selection. Months uses aligned month rows and day columns with holes for invalid dates. Compact renders 365 or 366 chronological cells. Distinguish slashed gray missing cells, future recesses, and valid observations. Announce date, value, or state. Open any valid day via a pixel or full-size date navigation and Open day action.
-3. In Inspect, show means and per-metric sample counts, discrete points at recorded times, and a separate event lane on the same time axis. Highlight the originating event type by shape and label, with its exact count and timestamps. Keep coincident records separately reachable and keep event-only dates useful. Back restores Year selection and scroll.
+**Proof** — Run both shared checks. Exercise both layouts on leap-year fixtures and inspect event-only dates.
 
-**Proof:** `test/YearSummaryTest.kt` checks leap day, rounding at 2.5, Mood 1 and 5 on day one and 5 on day two (3.0 daily, 4.0 yearly), and per-metric missing values. `androidTest/YearInspectTest.kt` logs LBRP twice on one day and once on an event-only day (two days, three occurrences), then checks the 5+ palette with six exact occurrences, archive history, drill-down, Back, and reactive edits/deletes in both layouts.
+## Milestone 3 — Rhythm and reminders
 
-## PR 5 · Rhythm
+### 3.1 Rhythm
 
-**Prerequisite:** PR 4. Add `domain/RhythmSummary.kt` and `ui/rhythm/{RhythmScreen,RhythmPlot}.kt`.
+After M2.3, add `domain/RhythmSummary.kt` and `ui/rhythm/{RhythmScreen,RhythmViewModel,RhythmPlot}.kt`. Connect the recorded-date query to `ui/PulseNav.kt` through Rhythm’s ViewModel.
 
-1. Offer 7, 30, and 90 local calendar days ending today (default 30). Group each metric's non-null raw samples into 1, 2, or 4-hour buckets from local midnight (default 2). Use the stored local date and time. Explain the effect of logging frequency on the result.
-2. Keep the axes fixed at 1–5 and 00–24. Start with all series visible, using circle, square, and diamond. Keep at least one visible. Mark every measured bucket mean. Use the design's shape-preserving curve as a visual guide within populated runs and break at gaps. Use straight segments for runs of two and points for isolated means. Never use the curve to compute readouts.
-3. Snap touch and previous/next actions to buckets. Distinguish hidden series, zero samples, and an entirely empty range. Give TalkBack the same interval, mean, and count as the visible readout.
+Use 7/30/90 local calendar days including today so far, default 30. Use midnight-aligned 1/2/4-hour buckets, default 2, start-inclusive/end-exclusive. Average each metric’s own non-null raw samples and show sample count. Keep axes fixed at 1–5 and 00–24. All series begin visible. At least one remains visible. Encode Mood/Energy/Libido with circle/square/diamond across curve, legend, cursor and readings.
 
-**Proof:** `test/RhythmSummaryTest.kt` covers 01:59 vs 02:00, today in all ranges, independent nulls, and 3.7 from three samples of 1, 5, and 5 in one bin. `androidTest/RhythmScreenTest.kt` checks fixed axes and the stepper, gap, hidden, and empty states.
+Render every populated bucket with a marker. Curves are visual guides only. Use monotone PCHIP through uninterrupted runs, straight segment for two points, one marker for one, break at missing buckets and midnight. Cursor and step buttons select buckets and read actual means/counts, never estimate from curve height. Say days with more samples weigh more.
 
-## PR 6 · Local reminders
+Add `RhythmAggregationTest.kt` for 01:59 versus 02:00 in separate two-hour bins, today in every range, and 1, 5, 5 across two days in one bin yielding 3.7 from three samples. Edit and delete samples and check the displayed counts immediately. Add device test `RhythmChartTest.kt` for one/two/many points, no overshoot, breaks, fixed axes, series toggles and accessible stepped readings.
 
-**Prerequisite:** PRs 2 and 5. Add `notifications/{ReminderRules,ReminderScheduler,ReminderReceiver,ScheduleResetReceiver}.kt` and `ui/settings/ReminderSettings.kt`. Update the manifest and connect direct Capture entry.
+### 3.2 Reminders
 
-1. Use inexact AlarmManager and a generic local notification channel. Default to 09:00, 12:00, 15:00, 18:00, and 21:00 local time. Let the user configure times, days, quiet hours, and off. Proposed defaults are no separate quiet-hours window and no catch-up notifications. Skip nonexistent local slots, use the earlier offset for repeated slots, and drop reminders delivered over 60 minutes late or in quiet hours.
-2. Schedule the next eligible slot, rebuild on boot, clock and zone changes, settings changes, and app startup. Recheck current settings and permission before posting. Store no observation for a denied, missed, or dismissed prompt.
-3. Tap “Time for a check-in” to open the dedicated empty Capture entry. Use generic lock-screen content. Save returns to the prior activity, including when the app was already open. Manual capture remains available when notifications are turned off or denied.
+Add `notifications/{ReminderRules,ReminderScheduler,ReminderReceiver,ScheduleResetReceiver}.kt` and `ui/settings/ReminderSettings.kt`. Extend `ui/settings/SettingsScreen.kt`, `PulseApplication.kt` and `app/src/main/AndroidManifest.xml`. Schedule the next slot at startup and on preference changes. Route taps directly to M1.3’s `CaptureActivity`.
 
-**Proof:** `test/ReminderRulesTest.kt` covers defaults, off, day changes, overnight quiet hours, lateness, and DST. `androidTest/ReminderEntryTest.kt` checks disabled permission and the notification route. On the S24, verify reboot and time changes, lock-screen privacy, and a three-rating Save returning to the caller in under ten seconds in ordinary use.
+Use inexact AlarmManager at 09:00, 12:00, 15:00, 18:00 and 21:00 local time by default. Add configurable times/days, quiet hours and off. Use generic lock-screen text and deep-link to empty Capture. Rebuild after reboot, clock and time-zone changes. Recheck quiet hours at delivery and drop delayed alarms during quiet hours. Never backfill missed prompts. Permission denial leaves manual capture working. Never request exact-alarm privilege.
 
-## PR 7 · Restore and personal release
+Proposed defaults leave quiet hours unset, skip nonexistent local slots and use the earlier offset for repeated slots. Drop deliveries over 60 minutes late. Recheck permission and current settings before posting. Dismissal creates no record.
 
-**Prerequisite:** PRs 3 and 6. Add `data/export/{SnapshotValidator,SnapshotRestorer}.kt`, `ui/settings/RestoreFlow.kt`, and `docs/release-checklist.md`. Update install and export documentation.
+Use `ReminderSchedulerTest.kt` for reset events, overnight quiet hours, disabled days, DST and 60 versus 61 minutes late. Device test `ReminderEntryTest.kt` covers denial, dismissal and the actual notification route. On S24 verify generic text, reboot recovery and three ratings plus Save returning to the prior activity in under ten seconds.
 
-1. Use the file picker to open a supported backup or its containing ZIP. Validate the version, shape, IDs, references, active names, timestamps, values, and settings before mutation. Read the expected member directly without unpacking paths. Show what the restore replaces and get explicit confirmation. Cancellation leaves the DB untouched.
-2. In one transaction replace the old rows, types, and settings with the validated snapshot. Delete dependents before definitions and insert definitions before dependents. Preserve IDs and data exactly. Repeated restore lands on the same state. A write failure rolls back everything. Refresh or reconcile reminders from restored settings after commit.
-3. Run migration and signed update checks with existing synthetic data. Review permissions, backup exclusions, export warnings, and sensitive logging. Exercise all essential workflows in airplane mode. Complete at least one week on an S24 before calling the personal release ready. Record limitations and choose a license before public distribution.
+## Milestone 4 — Restore and release
 
-**Proof:** `test/SnapshotValidatorTest.kt` rejects unsupported versions, invalid ratings, duplicate IDs, and dangling event types. `androidTest/SnapshotRestoreTest.kt` checks full replacement, ID/settings round trips, repeated import, cancellation, and rollback after an injected write failure. `androidTest/PulseMigrationTest.kt` covers every shipped schema transition once a migration exists. Attach release checklist results.
+### 4.1 Restore
 
-## Acceptance evidence by workflow
+Extend M1.5’s `ui/settings/SettingsScreen.kt` with `ui/settings/RestoreFlow.kt` and add `data/export/{SnapshotValidator,SnapshotRestorer}.kt`. Accept standalone JSON or the single `backup.json` member of the exported ZIP.
 
-| Product requirement | Evidence to attach |
-| --- | --- |
-| Fast, partial, independent capture and editable event history | PR 2 capture and daily-record tests. PR 6 S24 timing and return check. |
-| LBRP on event-only days, archival history, and exact counts | PR 4 Year/Inspect tests in both layouts, including six occurrences. |
-| Correct rounding, separate metric gaps, local days, and raw-sample time buckets | PR 1 time tests, PR 4 Year summary and drill-down tests, and PR 5 Rhythm tests. |
-| Data ownership, repeatable restore, and durable updates | PR 3 independent CSV read and signed upgrade. PR 7 migrated records and validated restore, including cancellation and failure. |
-| Private offline use and optional reminders | PR 1 merged manifest review, PR 6 permission and reminder tests, and PR 7 offline device checklist. |
+Read `backup.json` through SAF. Validate version, IDs, references, rating and timestamp fields, event type uniqueness and settings before presenting explicit full-replacement confirmation. Apply the exact validated payload. Delete dependents before types and insert types first. Replace records, event types and settings in one Room transaction. Only after commit rebuild reminder schedules. Cancellation, unsupported version, validation or transaction failure leaves existing data unchanged. Repeated restore creates no duplicates.
 
-## Review before implementation
+Add device test `SnapshotRestoreTest.kt` for replacement, repeated restore, bad version, duplicate IDs, missing references, invalid ratings/times/settings, cancellation, injected failure and schedule rebuild. Restore over extra local rows and compare the complete result with the original snapshot, including settings and metadata. Simulate a scheduler failure after commit and verify startup retries without changing restored data.
 
-Confirm the package ID before personal signing. Review the inline Save behavior, original-zone timestamp editing, and reminder defaults above as implementation choices. The reminder and editing policies can be adjusted before the corresponding feature ships. Keep the first release focused on the workflows in the spec.
+### 4.2 Release readiness
 
-Review the UI against the linked rubric at normal and large font sizes with TalkBack. Pay particular attention to reachable Save and Undo, low-rating contrast, dates and bucket values that can be opened without precise gestures, visible focus, and restoring view state after Back.
+After M4.1, add `docs/release-checklist.md`, update `docs/{install,export-format}.md` and extend `DatabaseMigrationTest.kt` across every shipped schema. Record build, device and pass/fail evidence for each workflow below.
 
-This planning change adds no implementation. The test files, Gradle tasks, and device checks above describe the evidence required from future PRs.
+Run unit/connected suites. Verify airplane-mode flows, minimal permissions, backup/transfer exclusions and sensitive logging. Test signed install/update and one week of S24 use. Document install/update, aggregation, privacy, export and limitations. Choose a license only if distributing publicly.
+
+## Acceptance proof map
+
+| Spec outcome | Plan step and evidence |
+|---|---|
+| Under-10-second capture, nullable partial ratings, draft retention | M1.3 tests and M3.2 timed S24 use |
+| Repeated independent events, LBRP, stable type history and exact undo | M1.4 tests, M2.1–2.3 fixture |
+| Stable IDs, timestamp context, safe migrations | M1.2 and M1.6 tests |
+| Daily/annual rules, both Year modes, leap/missing/future states | M2.1–2.2 tests |
+| Inspect order, event-only days and edits refresh views | M2.3 tests |
+| Rhythm counts, bucket edges and no synthetic readings | M3.1 tests |
+| Local reminders, no missed observations, offline manual capture | M3.2 tests and S24 |
+| Complete CSV/JSON snapshot and atomic replacement restore | M1.5 and M4.1 tests |
+| Privacy, offline operation and signed updates | M1.1–1.2, M1.6, M4.2 checks |
+
+## Release decisions
+
+Use the proposed defaults above and in the [capture plan](plans/01-working-capture.md) for development. Confirm the permanent application ID (recommended `com.blkfinch.pulse`) and secure the signing key backup before the first personal install. Public distribution remains blocked pending a license choice. Neither decision blocks the debug shell.
