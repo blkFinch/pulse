@@ -62,7 +62,7 @@ Use unselected controls initially; a displayed default must never silently becom
 
 ## Events
 
-Events are timestamped observations independent of check-ins. Provide one-tap buttons for:
+Events are timestamped observations independent of check-ins. Start with one-tap buttons for the following event types.
 
 - Meal
 - Gym / workout
@@ -71,9 +71,13 @@ Events are timestamped observations independent of check-ins. Provide one-tap bu
 - Nap
 - Meditation
 
-The first three are essential; the others are convenient proposed defaults. Permit repeated events, since an event is an occurrence and not a daily checkbox. Offer an undo action and allow editing the timestamp afterward.
+The first three are essential defaults. Each tap records a separate occurrence, even on the same day. Offer undo and allow timestamp corrections afterward.
 
-Optional later enhancements: event categories, custom event types, brief notes, duration, and additional metadata. Avoid requiring detail during quick capture.
+In the first release, let the user create, rename, reorder, archive, and reactivate event types on the phone. Defaults and custom types behave alike. Archiving hides the button from CAPTURE and preserves the type and its history in YEAR, INSPECT, and exports.
+
+For example, the user can add LBRP once, log each practice with one tap, then select LBRP in YEAR to see the days it was recorded. This requires no code change or APK update.
+
+Defer categories, notes, duration, and additional metadata. Keep quick capture free of required details.
 
 ## Interface and visual language
 
@@ -110,17 +114,22 @@ The primary screen.
 - Three compact five-point rating controls: MOOD, ENERGY, LIBIDO.
 - One Save button and clear feedback.
 - Optional skip for each metric.
-- A grid of instant event buttons, separate from saving ratings.
-- Optional clock-based timestamp correction and undo.
+- Build the button grid from active event types in the user's chosen order. Logging an event leaves unsaved ratings untouched.
+- Keep event type management outside the one-tap capture path.
+- Offer timestamp correction and undo for events.
 - No mandatory notes, onboarding questionnaire, or analytics in the capture path.
 
 ### YEAR
 
-A year-in-pixels overview. Each day gets one cell colored by the arithmetic mean of the selected metric's available ratings.
+A year-in-pixels overview with two modes. Each day gets one cell.
 
-- Switch between mood, energy, and libido.
+- **Metrics** — Choose mood, energy, or libido. Color each day by its mean rating and show days logged and the annual average.
+- **Events** — Choose one event type, including archived types. Shade days by occurrence count and show both the number of distinct days recorded and total occurrences. A blank past day means no occurrence was logged. Whether the activity happened is unknown.
+
+Both modes share the same controls and calendar behavior.
+
 - Month rows with day-of-month columns; support all valid dates including leap years.
-- Show the year, scale legend, and number of days with data for the selected metric.
+- Show the year and a legend for the selected rating or event count.
 - Distinguish days with data, past/current days without data, future dates, and nonexistent dates.
 - Tap any valid day to inspect its observations.
 - Support navigation to previous years.
@@ -131,6 +140,7 @@ Conceptual layout:
 PULSE_
 ANNUAL TELEMETRY / 2026
 
+[ METRICS ] [ EVENTS ]
 [ MOOD ] [ ENERGY ] [ LIBIDO ]
 
      01  05  10  15  20  25  31
@@ -145,7 +155,7 @@ DAYS LOGGED / ANNUAL AVG
 
 On narrow displays, maintain readable cell spacing and allow enlarged interaction or scrolling where necessary.
 
-Additionally have 365 view: a simple grid of 365 unlabeled cells one for each day of the year. They fill with a color representing the average mood, libido, energy of the day - can swap between mood, energy, or libido
+Offer a compact layout in both modes with one unlabeled cell per day in chronological order, 365 cells in ordinary years and 366 in leap years. Keep accessible date and value descriptions in both layouts.
 
 ### RHYTHM
 
@@ -163,7 +173,7 @@ A day-level view reachable from YEAR.
 
 - Show daily averages and observation counts for each metric.
 - Plot actual time-stamped rating samples.
-- Overlay meal, exercise, ejaculation, and other events as markers.
+- Overlay all recorded events as markers. When opened from YEAR in Events mode, highlight the selected type and show its count and timestamps even on days without ratings.
 - List raw check-ins and event occurrences in chronological order.
 - Edit or delete individual entries.
 - Show missing values rather than inventing them.
@@ -201,6 +211,15 @@ CREATE TABLE checkins (
     CHECK (mood IS NOT NULL OR energy IS NOT NULL OR libido IS NOT NULL)
 );
 
+CREATE TABLE event_types (
+    id TEXT PRIMARY KEY NOT NULL,
+    display_name TEXT NOT NULL,
+    sort_order INTEGER NOT NULL,
+    archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1)),
+    created_at_utc TEXT NOT NULL,
+    updated_at_utc TEXT NOT NULL
+);
+
 CREATE TABLE events (
     id TEXT PRIMARY KEY NOT NULL,
     observed_at_utc TEXT NOT NULL,
@@ -208,12 +227,16 @@ CREATE TABLE events (
     local_time TEXT NOT NULL,
     timezone_id TEXT NOT NULL,
     utc_offset_minutes INTEGER NOT NULL,
-    event_type TEXT NOT NULL,
+    event_type_id TEXT NOT NULL REFERENCES event_types(id) ON DELETE RESTRICT,
     metadata_json TEXT,
     created_at_utc TEXT NOT NULL,
     updated_at_utc TEXT NOT NULL
 );
+
+CREATE INDEX events_by_type_and_date ON events(event_type_id, local_date);
 ```
+
+Use a stable UUID for each event type. Seed the defaults once with fixed IDs. Renaming a type changes its display name everywhere while preserving the identity and timestamps of every occurrence.
 
 Stable UUIDs permit later export, import, deduplication, and integration. Keep UTC timestamps and the local date/time context at the time of observation, so travel and daylight saving transitions do not silently rewrite historical days. Recompute derived time fields when a user edits an observation's timestamp.
 
@@ -221,7 +244,8 @@ Stable UUIDs permit later export, import, deduplication, and integration. Keep U
 
 - Daily average = sum of non-null ratings for that metric divided by its non-null observation count that local calendar day.
 - If count is zero, the average is null.
-- Pixel color uses the continuous daily mean rounded to the nearest whole-number palette category, with half values rounded upward. Show the unrounded mean to one decimal place in inspection.
+- Metric pixels use the daily mean rounded to the nearest whole-number palette category, with half values rounded upward. Show the mean to one decimal place in INSPECT.
+- Event pixels count occurrences grouped by `event_type_id` and recorded `local_date`. Count directly from events so multiple check-ins cannot inflate the total and days without ratings still appear.
 - Annual average = mean of the available daily means, giving each logged day equal weight; show the number of included days. Do not treat missing days as zero.
 - Rhythm chart = arithmetic mean of non-null raw ratings in each selected local-time bucket, with counts. Document that more frequent logging can weight the result toward heavily sampled days.
 - Preserve full raw values; summaries are reproducible.
@@ -229,18 +253,24 @@ Stable UUIDs permit later export, import, deduplication, and integration. Keep U
 
 ## Technology proposal
 
-Target Android first, beginning with the Galaxy S24.
+Build a native Android APK for personal sideloading on the Galaxy S24. Start with Android 14 (API 34) as the minimum and target the latest stable Android SDK available at implementation time.
 
 - Kotlin and Jetpack Compose for the native interface.
-- Room / SQLite for local persistence.
-- ViewModels and unidirectional UI state.
-- Android notification scheduling with the appropriate platform API.
+- Room / SQLite behind a repository for local persistence.
+- ViewModels and Kotlin Flow for unidirectional UI state.
+- Inexact AlarmManager reminders. Rebuild the local schedule after reboot or clock and time zone changes. Recheck quiet hours before posting a delayed reminder.
 - Compose Canvas or a custom grid for the year view; provide accessible semantic controls.
 - A small native chart layer for rhythms and daily timelines.
 - Storage Access Framework for user-directed export/import.
-- Gradle build and automated unit tests.
+- Gradle wrapper, automated unit tests, and on-device database migration tests.
 
-Use a normal native Android project rather than requiring Termux at runtime. A temporary Termux prototype is optional, not a prerequisite. The exact minimum SDK, notification mechanism, and chart dependencies should be chosen after checking current Android documentation. Start with the simplest viable architecture; do not introduce a backend or premature plugin framework.
+Keep the first build simple. Skip Termux, a backend, and a plugin framework.
+
+### Personal installation and updates
+
+Use debug builds for development with synthetic records. Before recording personal data, choose a permanent application ID and sign a release APK with a dedicated key. Back up the keystore and its credentials securely outside the repository. Keep the application ID and signing key stable and increment the version code for each update.
+
+Track Room schema versions in Git. Test migrations with synthetic records and verify that installing an update in place preserves them. Never fall back to deleting the database when a migration is missing.
 
 ## Privacy and portability
 
@@ -250,28 +280,47 @@ Mood, libido, and sexual activity are sensitive personal information.
 - No accounts, telemetry, analytics SDKs, remote APIs, or cloud sync in the initial app.
 - No INTERNET permission unless a future explicitly approved feature requires it.
 - Use generic lock-screen notification text.
-- Disable automatic cloud backup of sensitive records unless the user explicitly opts in to an appropriate backup strategy.
-- Export raw check-ins and events in JSON and/or CSV, using a versioned format with timestamps and stable IDs.
-- Support restoring from a versioned local backup; avoid duplicates and confirm destructive operations.
+- Disable automatic cloud backup and explicitly exclude sensitive records from device-to-device transfers by default.
 - Warn that exported files can be read by other apps or synchronized depending on where the user saves them.
 - Never include real personal records in Git, tests, screenshots, crash logs, or demo builds.
 - Consider optional biometric access control and encrypted portable backups in a later release.
+
+### Export and restore
+
+Let the user save a single ZIP through the Android file picker. Generate every file from the same consistent snapshot. The export format is the public interface for future analysis tools and has its own version independent of the Room schema.
+
+| File | Contents |
+|---|---|
+| `manifest.json` | Format version, UTC export time, full snapshot indicator, and row counts for each CSV |
+| `checkins.csv` | One row per check-in, including skipped ratings and all time fields |
+| `events.csv` | One row per occurrence, including the event type ID and original metadata JSON |
+| `event_types.csv` | All default and custom types with IDs, labels, display order, and archive status |
+| `backup.json` | Versioned, restorable copy of all records, event types, and user settings, including reminder preferences |
+
+Export every stored field of the three tables, including UUIDs, creation and update times, UTC observation times, local dates and times, zone IDs, and offsets where applicable. Preserve raw values at their original precision. Derived summaries can be recomputed.
+
+Document the format alongside the app with synthetic examples. Use UTF-8 CSV with a header row, standard quoting for commas, quotes and line breaks, and empty fields for nulls. Use ISO 8601 dates and times, `Z` for UTC instants, and signed minutes for offsets. Document column meanings, rating scales, and the join from `events.event_type_id` to `event_types.id`.
+
+Restore from JSON. Validate the format version, IDs, references, and values before changing local data. Confirm any replacement of existing records, apply the restore atomically, and prevent duplicate records or default types on repeated restore.
 
 ## Release plan
 
 ### Milestone 1 — Working capture
 
 - [ ] Initialize native Android repository and build an installable debug APK.
-- [ ] Implement local database and repository.
+- [ ] Implement the database and repository, track the initial Room schema, and configure backup and transfer exclusions.
 - [ ] Implement CAPTURE screen with optional independent ratings.
+- [ ] Seed default event types and support creating, renaming, reordering, archiving, and reactivating types.
 - [ ] Add one-tap event logging, undo, and feedback.
 - [ ] Add a basic daily record list with edit/delete.
-- [ ] Verify records survive app restarts.
+- [ ] Implement the first full CSV and JSON export, document its format, and verify it against synthetic records.
+- [ ] Set up release signing and a secure key backup before personal use.
+- [ ] Verify records survive restarts and an in-place signed APK update.
 
 ### Milestone 2 — Pixel tracker
 
 - [ ] Implement daily and annual aggregation.
-- [ ] Build YEAR view with metric selector.
+- [ ] Build both YEAR layouts with metric and event selectors, count legends, and annual totals.
 - [ ] Handle leap years, invalid dates, missing data, and future dates.
 - [ ] Build basic INSPECT screen with event timeline.
 - [ ] Establish the brutalist visual style and accessibility semantics.
@@ -286,7 +335,7 @@ Mood, libido, and sexual activity are sensitive personal information.
 
 ### Milestone 4 — Personal release
 
-- [ ] Implement versioned export and import / restore.
+- [ ] Implement JSON restore and test export, repeated restore, and migration from earlier released schemas.
 - [ ] Review backup rules, permissions, and sensitive logging.
 - [ ] Test completely offline.
 - [ ] Test on actual Android hardware for at least one week.
@@ -297,6 +346,8 @@ Mood, libido, and sexual activity are sensitive personal information.
 
 - Capturing three ratings takes under ten seconds in ordinary use.
 - Recording an event requires no rating entry and can be done more than once per day.
+- Create LBRP on the phone. Log it twice on a day with several check-ins and once on a day without any. Both YEAR layouts show two days and three occurrences. INSPECT shows each timestamp and leaves missing ratings blank.
+- Rename and archive LBRP. Its button disappears, its history remains available under the same ID, and reactivation restores the button.
 - A skipped metric never creates a synthetic value.
 - Year pixels match independently calculated daily means.
 - Switching metrics updates averages, missing states, and sample counts.
@@ -305,7 +356,9 @@ Mood, libido, and sexual activity are sensitive personal information.
 - Leap years, timezone travel, and daylight saving transitions have test coverage.
 - Notifications do not require a server; declining notification permission does not break manual capture.
 - Edits and deletions update derived charts immediately.
-- Export/import roundtrip preserves original values, timestamps, and IDs without duplicating records.
+- CSV row counts match the snapshot. An independent reader can join every occurrence to its type and reproduce daily counts and metric means, including nulls, archived types, and labels containing commas or quotes.
+- Restoring the same JSON backup twice preserves values, timestamps, IDs, metadata, event types, and settings without duplicates. Invalid backups leave existing data unchanged.
+- An in-place signed APK update with a Room migration preserves all existing observations and event type references.
 - All essential functionality is available in airplane mode after installation.
 - No data leaves the device without a deliberate export or explicitly authorized future integration.
 
@@ -317,7 +370,11 @@ Pulse is one possible component of a broader personal observability ecosystem.
 - **Oneiric:** dream capture and lucid dreaming journal.
 - **Observatory:** combined exploratory dashboards.
 
-Eventually, export or locally ingest data from Oneiric, Fitbit / Health Connect, and Pulse into a shared analytics layer. Explore relationships between sleep, dream recall, mood, energy, exercise, and libido with time-series charts and event overlays. Keep sleep-stage estimates and associations clearly qualified; avoid diagnostic or causal claims.
+Start Observatory as a separate local dashboard that reads Pulse exports, selected Obsidian notes, Google Health exports, and eventually Oneiric data. Keep direct Health Connect or Google Health API access optional and outside Pulse.
+
+On each validated full import, replace only Observatory's previous Pulse snapshot so edits and deletions carry through. Use recorded local dates for daily comparisons and UTC instants for elapsed-time questions. Document how overnight sleep and dream records map to a day.
+
+Explore relationships between sleep, dream recall, mood, energy, exercise, and libido with time-series charts and event overlays. Keep sleep-stage estimates and associations clearly qualified. Avoid diagnostic or causal claims.
 
 Treat this as a future interoperability goal, not as a requirement of the first release. Pulse should be a complete independent tool.
 
