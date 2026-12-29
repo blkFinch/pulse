@@ -26,12 +26,13 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.blkfinch.pulse.PulseApplication
 import com.blkfinch.pulse.R
+import com.blkfinch.pulse.data.PulseRepository
+import com.blkfinch.pulse.time.PulseClock
+import com.blkfinch.pulse.time.PulseClockEffect
 import com.blkfinch.pulse.ui.capture.CaptureViewModel
 import com.blkfinch.pulse.ui.theme.PulseTheme
 import com.blkfinch.pulse.ui.today.TodayScreen
@@ -42,19 +43,23 @@ import java.util.Locale
 private val PULSE_DATE_FORMAT: DateTimeFormatter =
     DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.US)
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PulseNav() {
     val application = LocalContext.current.applicationContext as PulseApplication
-    val repository = application.repository
-    val todayViewModel: TodayViewModel = viewModel(factory = TodayViewModel.factory(repository))
+    PulseNav(application.repository, application.pulseClock)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
+    val todayViewModel: TodayViewModel = viewModel(
+        factory = TodayViewModel.factory(repository, pulseClock),
+    )
     val captureViewModel: CaptureViewModel = viewModel(
         factory = CaptureViewModel.factory(repository, closeOnSave = false),
     )
 
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        todayViewModel.refreshClock()
-    }
+    PulseClockEffect(pulseClock)
 
     val todayState by todayViewModel.uiState.collectAsStateWithLifecycle()
     val captureState by captureViewModel.uiState.collectAsStateWithLifecycle()

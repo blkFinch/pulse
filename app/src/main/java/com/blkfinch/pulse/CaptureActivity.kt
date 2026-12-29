@@ -6,25 +6,21 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.blkfinch.pulse.time.PulseClock
+import com.blkfinch.pulse.time.PulseClockEffect
 import com.blkfinch.pulse.ui.capture.CaptureScreen
 import com.blkfinch.pulse.ui.capture.CaptureViewModel
 import com.blkfinch.pulse.ui.theme.PulseTheme
-import java.time.LocalDate
-import java.time.LocalTime
 
 class CaptureActivity : ComponentActivity() {
     private val viewModel: CaptureViewModel by viewModels {
         val repository = (application as PulseApplication).repository
         CaptureViewModel.factory(repository = repository, closeOnSave = true)
     }
-
-    private var currentDate by mutableStateOf(LocalDate.now())
-    private var currentTime by mutableStateOf(LocalTime.now())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,34 +29,39 @@ class CaptureActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         setContent {
-            val state by viewModel.uiState.collectAsStateWithLifecycle()
-            LaunchedEffect(state.shouldClose) {
-                if (state.shouldClose) {
-                    viewModel.onCloseHandled()
-                    setResult(RESULT_OK)
-                    finish()
-                }
-            }
-            PulseTheme {
-                CaptureScreen(
-                    date = currentDate,
-                    currentTime = currentTime,
-                    state = state,
-                    onToggleRating = viewModel::toggleRating,
-                    onClearRating = viewModel::clearRating,
-                    onSave = viewModel::save,
-                    onClose = {
-                        setResult(RESULT_CANCELED)
-                        finish()
-                    },
-                )
+            val pulseClock = (application as PulseApplication).pulseClock
+            DedicatedCapture(pulseClock, viewModel) { saved ->
+                setResult(if (saved) RESULT_OK else RESULT_CANCELED)
+                finish()
             }
         }
     }
+}
 
-    override fun onResume() {
-        super.onResume()
-        currentDate = LocalDate.now()
-        currentTime = LocalTime.now()
+@Composable
+internal fun DedicatedCapture(
+    pulseClock: PulseClock,
+    viewModel: CaptureViewModel,
+    onClose: (saved: Boolean) -> Unit,
+) {
+    PulseClockEffect(pulseClock)
+    val moment by pulseClock.moment.collectAsStateWithLifecycle()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(state.shouldClose) {
+        if (state.shouldClose) {
+            viewModel.onCloseHandled()
+            onClose(true)
+        }
+    }
+    PulseTheme {
+        CaptureScreen(
+            date = moment.date,
+            currentTime = moment.time,
+            state = state,
+            onToggleRating = viewModel::toggleRating,
+            onClearRating = viewModel::clearRating,
+            onSave = viewModel::save,
+            onClose = { onClose(false) },
+        )
     }
 }

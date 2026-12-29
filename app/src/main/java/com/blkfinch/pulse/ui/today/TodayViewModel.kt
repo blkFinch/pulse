@@ -8,11 +8,10 @@ import com.blkfinch.pulse.data.EventEntity
 import com.blkfinch.pulse.data.EventTypeEntity
 import com.blkfinch.pulse.data.PulseRepository
 import com.blkfinch.pulse.domain.DailyAggregation
-import java.time.Clock
+import com.blkfinch.pulse.time.PulseClock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +19,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -71,14 +71,12 @@ data class TodayUiState(
 @OptIn(ExperimentalCoroutinesApi::class)
 class TodayViewModel(
     private val repository: PulseRepository,
-    private val clock: Clock = Clock.systemUTC(),
-    private val currentZone: () -> ZoneId = ZoneId::systemDefault,
+    private val pulseClock: PulseClock,
 ) : ViewModel() {
-    private val nowFlow = MutableStateFlow(currentLocalDateTime())
     private val historyExpanded = MutableStateFlow(false)
 
-    val uiState: StateFlow<TodayUiState> = nowFlow
-        .map { it.first }
+    val uiState: StateFlow<TodayUiState> = pulseClock.moment
+        .map { it.date }
         .distinctUntilChanged()
         .flatMapLatest { date ->
             combine(
@@ -86,11 +84,11 @@ class TodayViewModel(
                 repository.observeEvents(date),
                 repository.observeEventTypes(),
                 historyExpanded,
-                nowFlow,
-            ) { checkIns, events, eventTypes, expanded, (_, time) ->
+                pulseClock.moment.filter { it.date == date },
+            ) { checkIns, events, eventTypes, expanded, moment ->
                 buildTodayUiState(
                     date = date,
-                    currentTime = time,
+                    currentTime = moment.time,
                     checkIns = checkIns,
                     events = events,
                     eventTypes = eventTypes,
@@ -104,34 +102,16 @@ class TodayViewModel(
             initialValue = initialTodayUiState(),
         )
 
-    fun refreshClock() {
-        val next = currentLocalDateTime()
-        nowFlow.update { current ->
-            if (current.first == next.first && current.second.minute == next.second.minute &&
-                current.second.hour == next.second.hour
-            ) {
-                current
-            } else {
-                next
-            }
-        }
-    }
-
     fun toggleHistory() {
         historyExpanded.update { !it }
     }
 
-    private fun currentLocalDateTime(): Pair<LocalDate, LocalTime> {
-        val local = clock.instant().atZone(currentZone())
-        return local.toLocalDate() to local.toLocalTime()
-    }
-
     private fun initialTodayUiState(): TodayUiState {
-        val (date, time) = nowFlow.value
+        val moment = pulseClock.moment.value
         return TodayUiState(
-            date = date,
-            currentTime = time,
-            aggregation = DailyAggregation.fromCheckIns(date, emptyList()),
+            date = moment.date,
+            currentTime = moment.time,
+            aggregation = DailyAggregation.fromCheckIns(moment.date, emptyList()),
         )
     }
 
@@ -208,15 +188,14 @@ class TodayViewModel(
 
         fun factory(
             repository: PulseRepository,
-            clock: Clock = Clock.systemUTC(),
-            currentZone: () -> ZoneId = ZoneId::systemDefault,
+            pulseClock: PulseClock,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 require(modelClass.isAssignableFrom(TodayViewModel::class.java)) {
                     "Unsupported ViewModel class: ${modelClass.name}"
                 }
-                return TodayViewModel(repository, clock, currentZone) as T
+                return TodayViewModel(repository, pulseClock) as T
             }
         }
     }
