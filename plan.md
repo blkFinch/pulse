@@ -24,7 +24,7 @@ Follow the [Milestone 1 implementation steps](plans/01-working-capture.md). Merg
 | --- | --- | --- |
 | [1 · Working capture](plans/01-working-capture.md) | 1.1 shell → 1.2 storage → 1.3 capture → [1.3.1 visual refinement](plans/01-working-capture.md#131-today-and-capture-visual-refinement) → 1.4 events and edits → 1.5 export → 1.6 signed upgrade | Installable APK, durable synthetic records and independently readable export |
 | 2 · Pixel tracker | 2.1 aggregation → 2.2 Year → 2.3 Inspect | Both grids open the same records and agree on totals |
-| 3 · Rhythm and reminders | 3.1 Rhythm → 3.2 reminders | Raw bucket counts and timed notification capture on S24 |
+| 3 · Rhythm and reminders | 3.1 Rhythm → [3.1.1 Today preview](#311-today-rhythm-preview) → 3.2 reminders | Raw bucket counts and timed notification capture on S24 |
 | 4 · Personal release | 4.1 restore → 4.2 release checks | Atomic replacement, offline use and a week on device |
 
 Use the proposed namespace `com.blkfinch.pulse`. Kotlin paths below start at `app/src/main/java/com/blkfinch/pulse/`. Prefix test filenames with `app/src/test/java/com/blkfinch/pulse/` for JVM tests and `app/src/androidTest/java/com/blkfinch/pulse/` for device tests. Brace lists expand to individual files.
@@ -96,6 +96,23 @@ Render every populated bucket with a marker. Curves are visual guides only. Use 
 
 Add `RhythmAggregationTest.kt` for 01:59 versus 02:00 in separate two-hour bins, today in every range, and 1, 5, 5 across two days in one bin yielding 3.7 from three samples. Edit and delete samples and check the displayed counts immediately. Add device test `RhythmChartTest.kt` for one/two/many points, no overshoot, breaks, fixed axes, series toggles and accessible stepped readings.
 
+**Shared renderer for 3.1 and 3.1.1.** Add `ui/rhythm/RhythmPlotModel.kt` for immutable per-metric runs of points (local minute, score, stable key) and an optional current-minute guide. Let the caller supply tick density, selection and interaction. Keep Room, bucket math, navigation and gestures out of the drawing code. Map each populated bucket to its midpoint and unrounded mean in `RhythmViewModel`. Keep counts and cursor labels in the full screen. Reuse the series colors and marker shapes from [the component guide](design/components.md#rhythm). Rating pixels use separate palette tokens.
+
+In JVM `RhythmPlotModelTest.kt`, verify a missing middle bucket splits a run and 00–02 maps to minute 60. In `RhythmChartTest.kt`, verify a hidden series disappears from the plot and readings together. Land this API before 3.1.1 changes `ui/PulseNav.kt`.
+
+### 3.1.1 Today Rhythm preview
+
+After 3.1, ship one Today-only UI PR before 3.2. Use the [compact layout reference](plans/references/today-rhythm.png) for hierarchy. The image predates the Mood palette update. Follow current tokens, marker shapes and stored samples for values and colors.
+
+1. **Prepare raw points.** Add `domain/TodayRhythm.kt` and extend `ui/today/TodayViewModel.kt`. Use the same recorded-date check-ins as the averages. Emit one point per non-null score at its recorded local time, preserving fractional minutes and record IDs. Exclude events. Recompute on saves, edits, deletes and local date changes. Use the existing clock for a faint dashed current-time guide. Never shift observations when the clock changes.
+2. **Reuse the plot.** Add `ui/today/TodayRhythmPreview.kt`. Feed the shared renderer today's points directly. Bucketing would hide repeated check-ins and misplace points. Keep 00–24 and 1–5 axes. Use the 3.1 curve rules within each metric, splitting on a skipped rating or non-increasing local time, including a repeated DST hour. Preserve coincident records in accessible history. Never extend lines beyond observed endpoints. Show a lone marker for one score. With no ratings omit the plot, keep the empty summary and expose event history.
+3. **Fit Today.** In `ui/today/TodayScreen.kt`, compact the three one-decimal readings and retain aligned history pixels. Add series keys beside metric labels. Place the preview below the pixels and above the count/time toggle. Keep the folder baseline, divider below the toggle and full-width swatches from [1.3.1](plans/01-working-capture.md#131-today-and-capture-visual-refinement). Aim to fit through Save on the S24 at default scale with system bars and collapsed history. Reduce plot height and tick density first. Allow scrolling for large text, extra rows and compact windows. Preserve 48 dp targets and readable labels.
+4. **Route one tap.** In `ui/PulseNav.kt`, use the existing Rhythm destination. Give the preview one accessible “Open Rhythm” action and a spoken summary with per-metric counts. Leave detailed readings in history. No preview scrubbing or series toggles. Back restores Today’s draft and scroll position. Keep `CaptureForm` and dedicated `CaptureScreen` free of the preview.
+
+**Proof.** Add JVM `TodayRhythmTest.kt` with Mood 1 at 08:05 and 5 at 08:45. Expect two markers on Today and one 3.0 bucket with count 2 on two-hour Rhythm. Cover a skipped middle value, repeated local times, a single point, an event-only day and rollover. Add device `TodayRhythmPreviewTest.kt` for save/refresh, empty and partial days, a moving time guide, tap/Back with an unsaved rating, independent history expansion and TalkBack action. Extend `ui/capture/CaptureActivityEntryTest.kt` to assert no preview on dedicated entry.
+
+For both PRs run [shared verification](#verification) including `:app:connectedDebugAndroidTest` on API 34. Confirm the named tests executed. For 3.1.1 attach S24 screenshots with synthetic records at default and enlarged font scales, record viewport and OS, and time three ratings plus Save against the ten-second target.
+
 ### 3.2 Reminders
 
 Add `notifications/{ReminderRules,ReminderScheduler,ReminderReceiver,ScheduleResetReceiver}.kt` and `ui/settings/ReminderSettings.kt`. Extend `ui/settings/SettingsScreen.kt`, `PulseApplication.kt` and `app/src/main/AndroidManifest.xml`. Schedule the next slot at startup and on preference changes. Route taps directly to M1.3’s `CaptureActivity`.
@@ -136,6 +153,7 @@ Run unit/connected suites. Verify airplane-mode flows, minimal permissions, back
 | Daily/annual rules, both Year modes, leap/missing/future states | M1.3 daily aggregation and M2.1–2.2 Year tests |
 | Inspect order, event-only days and edits refresh views | M2.3 tests |
 | Rhythm counts, bucket edges and no synthetic readings | M3.1 tests |
+| Today raw points, draft-safe navigation and dedicated capture isolation | M3.1.1 tests and S24 layout check |
 | Local reminders, no missed observations, offline manual capture | M3.2 tests and S24 |
 | Complete CSV/JSON snapshot and atomic replacement restore | M1.5 and M4.1 tests |
 | Privacy, offline operation and signed updates | M1.1–1.2, M1.6, M4.2 checks |

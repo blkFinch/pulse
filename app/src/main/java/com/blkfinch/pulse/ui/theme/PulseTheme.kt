@@ -46,8 +46,8 @@ data class PulseColorRoles(
         Color(0xFFA72B42),
         Color(0xFFDC7848),
         Color(0xFFD9BF71),
-        Color(0xFF86A76C),
-        Color(0xFF3FC99A),
+        Color(0xFFA4E18A),
+        Color(0xFF9DFFDE),
     ),
     val energyRatings: List<Color> = listOf(
         Color(0xFF303C65),
