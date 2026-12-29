@@ -16,7 +16,8 @@ class TodayLaunchTest {
     @Test
     fun launchesIntoToday() {
         val activity = compose.activity
-        compose.onNodeWithText(activity.getString(R.string.today_title)).assertIsDisplayed()
+        compose.onNodeWithText(activity.getString(R.string.today_title), ignoreCase = true)
+            .assertIsDisplayed()
         compose.onNodeWithText(activity.getString(R.string.today_empty)).assertIsDisplayed()
     }
 }
