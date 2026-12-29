@@ -156,6 +156,10 @@ On narrow displays, maintain readable cell spacing and allow enlarged interactio
 
 Offer a compact layout in both modes with one unlabeled cell per day in chronological order, 365 cells in ordinary years and 366 in leap years. Keep accessible date and value descriptions in both layouts.
 
+### Today preview
+
+On Today, keep the daily means and sample squares above a compact 24-hour chart of today's individual ratings at their recorded local times. Mark the current time. A skipped metric has no point. Keep the chart separate from the history toggle. Tap it to open Rhythm and preserve any draft on return. Notification capture opens directly to the form without the summary or plot.
+
 ### Rhythm
 
 RHYTHM charts average ratings by local time of day across a selected date range.

@@ -97,7 +97,7 @@ Suggested palette, to refine during implementation:
 
 | Purpose | Colors, low to high |
 |---|---|
-| Mood | #A72B42, #DC7848, #D9BF71, #86A76C, #3FC99A |
+| Mood | #A72B42, #DC7848, #D9BF71, #A4E18A, #9DFFDE |
 | Energy | #303C65, #465C9F, #7C8ECB, #C1C9FF, #E2FF64 |
 | Libido | #393343, #71465F, #AD5D87, #DF86B9, #FFB9DF |
 | Background | #141414 |

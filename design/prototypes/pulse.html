@@ -90,7 +90,7 @@
 (()=>{
 const root=document.getElementById('pulse-wave'),q=s=>root.querySelector(s),all=s=>[...root.querySelectorAll(s)],page=q('main'),notice=q('footer');
 const names=['Mood','Energy','Libido'],words=[['Very low','Low','Neutral','Good','Excellent'],['Exhausted','Low','Moderate','High','Very high'],['Absent','Low','Moderate','High','Very high']];
-const colors=[['#A72B42','#DC7848','#D9BF71','#86A76C','#3FC99A'],['#303C65','#465C9F','#7C8ECB','#C1C9FF','#E2FF64'],['#393343','#71465F','#AD5D87','#DF86B9','#FFB9DF']];
+const colors=[['#A72B42','#DC7848','#D9BF71','#A4E18A','#9DFFDE'],['#303C65','#465C9F','#7C8ECB','#C1C9FF','#E2FF64'],['#393343','#71465F','#AD5D87','#DF86B9','#FFB9DF']];
 const events=['Meal','Workout','Ejaculation','Caffeine','Nap','Meditation'];
 let view=0,metric=0,expanded=false,draft=[0,0,0],last=null,period=30,bin=7,visible=[true,true,true];
 const rows=[{time:'08:35',event:'Caffeine'},{time:'09:10',v:[3,4,2]},{time:'12:04',v:[4,4,3]},{time:'12:32',event:'Meal'},{time:'15:20',v:[4,2,3]}];
