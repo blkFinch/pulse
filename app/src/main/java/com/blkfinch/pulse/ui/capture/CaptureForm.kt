@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -61,7 +62,7 @@ fun CaptureForm(
         modifier = modifier
             .fillMaxWidth()
             .background(colors.capture)
-            .padding(horizontal = dimens.gutter, vertical = 16.dp),
+            .padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Metric.entries.forEach { metric ->
@@ -87,6 +88,7 @@ fun CaptureForm(
                 .fillMaxWidth()
                 .heightIn(min = dimens.minTouch)
                 .background(saveBackground)
+                .testTag("capture-save")
                 .then(
                     if (saveFocused) {
                         Modifier.border(2.dp, colors.textPrimary)
@@ -101,18 +103,19 @@ fun CaptureForm(
                     role = Role.Button,
                     onClick = onSave,
                 )
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = dimens.gutter, vertical = 12.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
-            FlowRow(
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = saveLabel,
                     style = type.action,
                     color = saveContentColor,
+                    modifier = Modifier.weight(1f),
                 )
                 Text(
                     text = currentTime.format(SAVE_TIME_FORMAT),
@@ -129,6 +132,7 @@ fun CaptureForm(
                 color = colors.textPrimary,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = dimens.gutter)
                     .semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
@@ -152,6 +156,7 @@ private fun RatingRow(
         FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(horizontal = dimens.gutter)
                 .heightIn(min = 20.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalArrangement = Arrangement.spacedBy(2.dp),

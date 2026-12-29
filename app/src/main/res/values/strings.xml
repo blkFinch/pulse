@@ -3,8 +3,8 @@
     <string name="today_title">Today</string>
     <string name="today_empty">No check-ins today</string>
     <string name="daily_averages_label">Daily averages</string>
-    <string name="save_check_in">Save check-in</string>
-    <string name="saving_check_in">Saving check-in…</string>
+    <string name="save_check_in">SAVE CHECK-IN</string>
+    <string name="saving_check_in">SAVING CHECK-IN…</string>
     <string name="close">Close</string>
     <string name="capture_save_error">Could not save check-in. Your selections are kept. Try again.</string>
 </resources>

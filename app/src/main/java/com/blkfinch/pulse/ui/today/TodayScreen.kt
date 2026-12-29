@@ -69,13 +69,13 @@ fun TodayScreen(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(colors.panel),
+            .background(colors.menu),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = dimens.gutter)
-                .padding(top = 18.dp, bottom = 4.dp),
+                .padding(top = 18.dp),
         ) {
             Text(
                 text = stringResource(R.string.daily_averages_label).uppercase(Locale.ROOT),
@@ -108,17 +108,24 @@ fun TodayScreen(
                 isExpanded = todayState.isHistoryExpanded,
                 onClick = onToggleHistory,
             )
+        }
 
-            if (todayState.isHistoryExpanded && todayState.hasHistory) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    todayState.historyOldestFirst.forEach { entry ->
-                        HistoryRow(entry = entry)
-                    }
+        Spacer(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(dimens.ruleWidth)
+                .background(colors.textPrimary),
+        )
+
+        if (todayState.isHistoryExpanded && todayState.hasHistory) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = dimens.gutter, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                todayState.historyOldestFirst.forEach { entry ->
+                    HistoryRow(entry = entry)
                 }
             }
         }

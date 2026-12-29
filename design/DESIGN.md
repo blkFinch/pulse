@@ -14,12 +14,14 @@ Pulse should feel like a small instrument you can read at a glance. Open it, rec
 
 This is a first implementation baseline. Preserve the hierarchy, interaction rules and meaning of the data. Tune type size, spacing, chart height and column count on a phone. If a shared choice changes, update the relevant token, documentation and reference together. Record deliberate deviations in the implementation PR.
 
+For Today and its shared capture form, the approved visual refinement in [milestone 1.3.1](../plans/01-working-capture.md#131-today-and-capture-visual-refinement) supersedes the initial sans-serif, charcoal grouping, inset rating strips and matching tab fill below. Use one black canvas, warm white text, compact system monospace, a connected white Today tab and full-width uninterrupted rating strips. Keep all rating colors and selection behavior from the component guide. This refinement applies to Today and Capture only; later screens retain their documented baseline until their own design work.
+
 ## Visual language
 
-- **Surfaces do the grouping.** Use a near-black shell, a charcoal work surface and a darker inset for input or plotting. Fill the available width. Use square edges, flat fills and space between controls. Leave out decorative frames, shadows, gradients, pills and floating cards.
+- **Surfaces do the grouping.** The 1.3.1 Today and Capture screens use a single black canvas. Other surfaces may use the near-black and charcoal tokens where their screen guidance calls for them. Fill the available width. Use square edges, flat fills and space between controls. Leave out decorative frames, shadows, gradients, pills and floating cards.
 - **Color carries data.** Keep navigation, Save and event keys neutral. Reserve saturated colors for samples and series. Within each five-step rating palette, perceived lightness must increase strictly with score. Check relative luminance in sRGB and inspect the tiny history squares in grayscale. Use the same order in Capture, Today and Year. A brighter libido pixel means greater intensity. Avoid success, failure and goal language.
 - **Align to the left.** Anchor headings, tabs, metric labels and numerical readouts to their column. Center event names and short segmented controls. Right-align supporting times and selected descriptions when space allows.
-- **Use a sturdy system sans.** Use Android's system sans-serif with tabular figures where available. Use the nearest available weight. Reserve tracked uppercase for short section labels and tabs. Use sentence case elsewhere. Avoid monospace, decorative hardware labels and imitation terminal effects.
+- **Use sturdy system type.** Today and Capture use Android's built-in monospace family with the existing compact type sizes and weights. Other screens use Android's system sans-serif with tabular figures where available. Use the nearest available weight. Reserve tracked uppercase for short section labels, tabs and Save. Use sentence case for metric names and supporting text.
 - **Keep feedback local.** A selection changes its own row. A saved event offers Undo. An empty metric displays an em dash with a spoken explanation. Avoid confetti, streaks, scores for the whole day and unsolicited interpretations.
 
 ## Screen hierarchy
@@ -39,6 +41,8 @@ Today hosts the manual capture controls. Capture is the primary task in the spec
 ## Layout and implementation
 
 Use a 16 dp content gutter and 4 dp between adjacent keys. Let the capture and chart surfaces extend to the edges. Space related labels about 8 dp from their controls and groups about 16 dp apart. Start with 53 dp rating keys. Measure type in sp and dimensions in dp. The browser reference uses a 394 CSS pixel canvas for comparison only.
+
+On Today and Capture, rating keys have no horizontal gap and extend to the safe content edges. Keep the gutter on labels, descriptions, errors and Save contents. Use a 2 dp warm-white folder rule and a 2 dp full-width divider below the Today count/time row.
 
 Keep interactive targets at least 48 × 48 dp. Respect system insets. Wrap text or reflow groups before reducing legibility. Allow vertical scrolling and keep Save reachable ahead of an arbitrarily long event list. For dense plots and grids provide full-size alternate controls. Support enlarged text and TalkBack throughout.
 

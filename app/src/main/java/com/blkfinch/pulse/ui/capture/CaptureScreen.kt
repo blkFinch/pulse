@@ -73,7 +73,7 @@ fun CaptureScreen(
         ) {
             Column {
                 Text(
-                    text = stringResource(R.string.app_name),
+                    text = stringResource(R.string.app_name).uppercase(Locale.ROOT),
                     style = type.brand,
                     color = colors.textPrimary,
                     modifier = Modifier.semantics { heading() },

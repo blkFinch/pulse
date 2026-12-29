@@ -10,6 +10,8 @@ Identify the screen, entry path, data states and existing components to reuse. P
 
 Start at Galaxy S24 portrait size. Repeat at a narrow width and with large system text. Check that the keyboard, system bars and feedback messages leave controls reachable. Use TalkBack to complete selection and inspect a reading. Compare the hierarchy against the [reference](prototypes/pulse.html) at a similar width.
 
+For Today and Capture 1.3.1, compare the connected tab and the two uninterrupted 2 dp rules against the approved [Today mockup](../plans/references/today-1.3.1.png). Confirm each rating strip meets the safe left and right edges, all five blocks touch, the Save surface matches that width, and selecting a rating changes paint without moving hit bounds. The reference data is synthetic; verify app data and accessibility from the real Compose screen.
+
 | Try this | Expected result |
 | --- | --- |
 | Open a reminder and save three ratings | No previous averages in the way. Three taps plus Save in under ten seconds. |
