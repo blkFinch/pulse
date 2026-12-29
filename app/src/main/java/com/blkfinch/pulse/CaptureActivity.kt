@@ -1,0 +1,67 @@
+package com.blkfinch.pulse
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.blkfinch.pulse.time.PulseClock
+import com.blkfinch.pulse.time.PulseClockEffect
+import com.blkfinch.pulse.ui.capture.CaptureScreen
+import com.blkfinch.pulse.ui.capture.CaptureViewModel
+import com.blkfinch.pulse.ui.theme.PulseTheme
+
+class CaptureActivity : ComponentActivity() {
+    private val viewModel: CaptureViewModel by viewModels {
+        val repository = (application as PulseApplication).repository
+        CaptureViewModel.factory(repository = repository, closeOnSave = true)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
+        setContent {
+            val pulseClock = (application as PulseApplication).pulseClock
+            DedicatedCapture(pulseClock, viewModel) { saved ->
+                setResult(if (saved) RESULT_OK else RESULT_CANCELED)
+                finish()
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DedicatedCapture(
+    pulseClock: PulseClock,
+    viewModel: CaptureViewModel,
+    onClose: (saved: Boolean) -> Unit,
+) {
+    PulseClockEffect(pulseClock)
+    val moment by pulseClock.moment.collectAsStateWithLifecycle()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(state.shouldClose) {
+        if (state.shouldClose) {
+            viewModel.onCloseHandled()
+            onClose(true)
+        }
+    }
+    PulseTheme {
+        CaptureScreen(
+            date = moment.date,
+            currentTime = moment.time,
+            state = state,
+            onToggleRating = viewModel::toggleRating,
+            onClearRating = viewModel::clearRating,
+            onSave = viewModel::save,
+            onClose = { onClose(false) },
+        )
+    }
+}

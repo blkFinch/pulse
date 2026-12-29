@@ -1,51 +1,129 @@
 package com.blkfinch.pulse.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.blkfinch.pulse.PulseApplication
 import com.blkfinch.pulse.R
+import com.blkfinch.pulse.data.PulseRepository
+import com.blkfinch.pulse.time.PulseClock
+import com.blkfinch.pulse.time.PulseClockEffect
+import com.blkfinch.pulse.ui.capture.CaptureViewModel
+import com.blkfinch.pulse.ui.theme.PulseTheme
+import com.blkfinch.pulse.ui.today.TodayScreen
+import com.blkfinch.pulse.ui.today.TodayViewModel
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val PULSE_DATE_FORMAT: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.US)
 
 @Composable
 fun PulseNav() {
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(
+    val application = LocalContext.current.applicationContext as PulseApplication
+    PulseNav(application.repository, application.pulseClock)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
+    val todayViewModel: TodayViewModel = viewModel(
+        factory = TodayViewModel.factory(repository, pulseClock),
+    )
+    val captureViewModel: CaptureViewModel = viewModel(
+        factory = CaptureViewModel.factory(repository, closeOnSave = false),
+    )
+
+    PulseClockEffect(pulseClock)
+
+    val todayState by todayViewModel.uiState.collectAsStateWithLifecycle()
+    val captureState by captureViewModel.uiState.collectAsStateWithLifecycle()
+    val colors = PulseTheme.colors
+    val dimens = PulseTheme.dimens
+    val type = PulseTheme.type
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.menu)
+            .safeDrawingPadding()
+            .verticalScroll(rememberScrollState()),
+    ) {
+        FlowRow(
             modifier = Modifier
-                .safeDrawingPadding()
-                .verticalScroll(rememberScrollState()),
+                .fillMaxWidth()
+                .padding(horizontal = dimens.gutter)
+                .padding(top = 14.dp, bottom = 17.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(16.dp),
+                style = type.brand,
+                color = colors.textPrimary,
+                modifier = Modifier.semantics { heading() },
             )
-            Surface(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = stringResource(R.string.today_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    Text(
-                        text = stringResource(R.string.today_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
-            }
+            Text(
+                text = todayState.date.format(PULSE_DATE_FORMAT),
+                style = type.secondary,
+                color = colors.textSecondary,
+            )
         }
+
+        // Reveal Year and Rhythm tabs as those milestones ship.
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = dimens.minTouch)
+                    .background(colors.panel)
+                    .semantics { selected = true }
+                    .padding(horizontal = dimens.gutter, vertical = 14.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    text = stringResource(R.string.today_title).uppercase(Locale.ROOT),
+                    style = type.tab,
+                    color = colors.textPrimary,
+                )
+            }
+            Spacer(modifier = Modifier.weight(2f))
+        }
+
+        TodayScreen(
+            todayState = todayState,
+            captureState = captureState,
+            onToggleHistory = todayViewModel::toggleHistory,
+            onToggleRating = captureViewModel::toggleRating,
+            onClearRating = captureViewModel::clearRating,
+            onSave = captureViewModel::save,
+            onDismissSavedFeedback = captureViewModel::dismissSavedFeedback,
+        )
     }
 }
