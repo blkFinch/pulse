@@ -22,7 +22,7 @@ Follow the [Milestone 1 implementation steps](plans/01-working-capture.md). Merg
 
 | Milestone | Pull requests | Exit evidence |
 | --- | --- | --- |
-| [1 · Working capture](plans/01-working-capture.md) | 1.1 shell → 1.2 storage → 1.3 capture → 1.4 events and edits → 1.5 export → 1.6 signed upgrade | Installable APK, durable synthetic records and independently readable export |
+| [1 · Working capture](plans/01-working-capture.md) | 1.1 shell → 1.2 storage → 1.3 capture → [1.3.1 visual refinement](plans/01-working-capture.md#131-today-and-capture-visual-refinement) → 1.4 events and edits → 1.5 export → 1.6 signed upgrade | Installable APK, durable synthetic records and independently readable export |
 | 2 · Pixel tracker | 2.1 aggregation → 2.2 Year → 2.3 Inspect | Both grids open the same records and agree on totals |
 | 3 · Rhythm and reminders | 3.1 Rhythm → 3.2 reminders | Raw bucket counts and timed notification capture on S24 |
 | 4 · Personal release | 4.1 restore → 4.2 release checks | Atomic replacement, offline use and a week on device |

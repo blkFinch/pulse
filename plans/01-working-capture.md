@@ -40,6 +40,26 @@ Add `CaptureViewModelTest.kt` for empty, partial, full, in-flight and failed wri
 
 **Proof** — Launch from a test caller and save Mood 4, Energy 2, Libido 3. Verify one row and return to the caller. Repeat inline and verify Today refreshes. Time a real notification in M3.2.
 
+## 1.3.1 Today and Capture visual refinement
+
+After [1.3](https://github.com/blkFinch/pulse/pull/7), land one UI PR before 1.4 touches the same screens. Use the [approved Today mockup](references/today-1.3.1.png) for layout. Its values and clock are synthetic. Keep [product behavior](../spec.md), the existing rating colors and the [selection states](../design/components.md). This step supersedes 1.3’s sans type, inset rows, charcoal grouping and matching tab fill on these screens. Leave Room, aggregation, ViewModels, navigation destinations, event controls and the HTML prototype alone.
+
+### Implementation order
+
+1. **Theme.** Update [DESIGN.md](../design/DESIGN.md), [components.md](../design/components.md), [tokens.json](../design/tokens.json) and [review-rubric.md](../design/review-rubric.md) alongside `ui/theme/PulseTheme.kt`. Give Today and Capture one flat black canvas with warm white text, a 2 dp rule and zero rating gap. Keep the small history squares spaced. Use offline Compose `FontFamily.Monospace` with the existing compact type sizes and weights. Keep the brand and averages prominent, metric labels mixed case, and section, tab and save labels uppercase. Use tokens for colors and sizes rather than sampling the image.
+2. **Folder tab.** In `ui/PulseNav.kt` render PULSE and the live local date with 16 dp text gutters. Preserve wrapping. Keep TODAY selected in the first third, solid warm white with dark text. Draw the rule across the remaining width, touching the tab’s bottom-right corner at its exact baseline. Align to the measured row bottom so font scaling cannot detach it. Keep future tab slots empty.
+3. **Summary.** In `ui/today/TodayScreen.kt` remove the contrasting panel fill. Keep three equal columns, one decimal, skipped slots, and the expandable count/latest-time row. Draw the second and only other rule across the full width immediately below that row, outside its padded container. Expanded history appears below the rule before capture. Keep the boundary on empty and event-only days. No side borders, column rules or extra lines between metrics.
+4. **Capture.** In `ui/capture/CaptureForm.kt` move horizontal padding from the form to labels, descriptors, errors and save contents. Give each row five equal, touching, glyph-free blocks spanning the safe content width. Keep the 53 dp height, existing palette order and at least 48 dp touch targets. Keep the selected block full height, dim siblings with the existing 5 dp vertical paint inset, and leave hit areas unchanged. Make Save full width with time aligned right and the existing disabled treatment. Preserve scrolling, focus, TalkBack, retry and feedback.
+
+**Main risk.** Both Today and `ui/capture/CaptureScreen.kt` use `CaptureForm`. Padding the entire screen would also inset the strips. Apply insets once at the screen boundary and gutters only to text. Keep dedicated capture free of Today chrome. Preserve toggle, clear and save callbacks. Manual save refreshes Today, dedicated save returns to the caller, and failed writes retain the draft.
+
+### Acceptance and evidence
+
+- **Layout.** Extend `TodayLaunchTest.kt` to check the selected tab on empty launch. Extend `ui/capture/CaptureScreenTest.kt` to compare each row’s first and last block bounds with the safe content edges and adjacent bounds with one another, allowing one pixel for rounding. Repeat after selecting Mood 4. Expect unchanged hit bounds and the “4 · Good” descriptor. Verify Save spans the same width.
+- **Behavior.** Run existing select/clear, partial save, time rollover, event-only and `ui/capture/CaptureActivityEntryTest.kt` cases. Verify empty Save stays disabled, a Mood-only save leaves Energy and Libido missing, and dedicated entry saves once and returns. Keep the failed-write and retry checks in `ui/capture/CaptureViewModelTest.kt`.
+- **Visual proof.** On S24, capture Today with synthetic (Mood, Energy, Libido) rows (4, 3, 3), (4, 2, skipped), (3, skipped, skipped). Expect 3.7, 2.5 and 3.0 with matching missing slots. Compare both rules, uninterrupted strips and typography to the reference. Attach collapsed and expanded views plus dedicated capture with a partial selection. Check large text, narrow width and TalkBack for clipping, missing controls or lost state. Record OS, viewport and font scale.
+- **CI.** Follow [verification](../plan.md#verification) on the implementation PR. Run `./gradlew --no-daemon --stacktrace :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest` and `./gradlew :app:connectedDebugAndroidTest` on API 34. Link the passing run and confirm the named device tests executed before review.
+
 ## 1.4 Events
 
 Add `ui/events/ManageEventTypesScreen.kt` and `ui/records/DailyRecordsScreen.kt`. Extend `ui/PulseNav.kt`, `ui/capture/CaptureForm.kt`, `ui/capture/CaptureViewModel.kt` and `data/{PulseDao,PulseRepository}.kt` for event actions and history.
