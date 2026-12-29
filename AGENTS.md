@@ -1,18 +1,55 @@
+## Build and verification environment
+
+GitHub Actions CI is the authoritative environment for Android builds, linting, unit tests, and instrumented/device tests.
+
+Local development environments are not required to have a working JDK, Android SDK, Gradle installation, or emulator.
+
+Agents must:
+
+- Perform available local static checks and review their changes against the implementation plan.
+- Never install, repair, or reconfigure the local Android toolchain without explicit authorization.
+- Never modify build configuration solely to accommodate a deficient local environment.
+- Commit implementation changes and open a draft PR even when Android verification cannot run locally.
+- Explicitly document which checks were deferred to CI.
+- Inspect CI results before declaring implementation verified or ready for review.
+
+Missing local Android tooling is not an implementation blocker. Failing required CI checks are a verification blocker.
+
+Never report unexecuted tests as passing.
+
 ## Code Review Rules
 
-Read REVIEW.md and apply its review policy.
+Pulse is an offline-first Android application storing
+sensitive personal observations.
 
-Review each implementation against spec.md, plan.md,
-the applicable milestone plan and design/DESIGN.md.
+Review changes against spec.md, plan.md and the applicable
+milestone document under plans/.
 
-- Identify violations of data integrity and privacy.
-- Examine negative paths and invalid inputs.
-- Trace assumptions across architectural boundaries.
-- Check whether tests exercise the claimed behavior.
+### Data integrity
+
+- Flag any path that silently loses, duplicates, overwrites
+  or misattributes an observation.
+- Partial check-ins must preserve null ratings.
+  A missing rating must never become zero.
+- Historical observations must retain their recorded
+  local date, time zone and offset unless explicitly edited.
+
+### Privacy
+
+- Flag sensitive observations exposed through logs,
+  analytics, notifications, backups or network requests.
+- Verify privacy guarantees across Android lifecycle events.
+
+### Acceptance criteria
+
+- Identify behavioral contradictions with the specification.
+- Check that tests exercise the actual failure scenario.
 - Distinguish compiled tests from executed tests.
-- Identify missing acceptance criteria.
-- Check for unintended scope expansion.
-- Preserve historical data and migration compatibility.
-- Report concrete, reproducible failure scenarios.
-- Do not assume passing CI establishes correctness.
-- Do not manufacture findings to satisfy a quota.
+- Do not require functionality assigned to a later milestone.
+
+### Reporting
+
+- Cite the relevant file and line.
+- Describe a concrete triggering scenario and consequence.
+- Explain the smallest reasonable correction.
+- Do not invent findings or report cosmetic preferences.
