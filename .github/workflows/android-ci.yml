@@ -57,3 +57,89 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
+
+  instrumentation:
+    name: Android instrumentation (API 34)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Install Android SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-37.2" "build-tools;36.0.0" "platform-tools"
+      - name: Enable KVM access and verify hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle
+          if [[ ! -e /dev/kvm ]]; then
+            echo "::error::/dev/kvm is missing; hardware acceleration is required."
+            exit 1
+          fi
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            echo "::error::/dev/kvm is not readable and writable by $(id -un)."
+            ls -la /dev/kvm || true
+            exit 1
+          fi
+          ls -la /dev/kvm
+          if [[ ! -x "$ANDROID_HOME/emulator/emulator" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "emulator"
+          fi
+          accel_output="$("$ANDROID_HOME/emulator/emulator" -accel-check 2>&1)" || {
+            echo "$accel_output"
+            echo "::error::Android emulator acceleration check failed."
+            exit 1
+          }
+          echo "$accel_output"
+          if ! grep -Eiq 'KVM.*installed and usable' <<< "$accel_output"; then
+            echo "::error::Android emulator acceleration check did not report usable KVM."
+            exit 1
+          fi
+      - name: Run Android instrumentation tests
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          force-avd-creation: true
+          disable-linux-hw-accel: false
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash .github/scripts/run-android-instrumentation.sh
+      - name: Collect host-side emulator logs on failure
+        if: ${{ failure() }}
+        run: |
+          diag_dir="build/ci/instrumentation-diagnostics/host-logs"
+          mkdir -p "$diag_dir"
+          idx=0
+          for candidate in "${RUNNER_TEMP:-/tmp}"/emulator*.log /tmp/android-*/*.log; do
+            if [[ -f "$candidate" && ! -L "$candidate" ]]; then
+              idx=$((idx + 1))
+              cp "$candidate" "$diag_dir/${idx}-$(basename "$candidate")" 2>/dev/null || true
+            fi
+          done
+          if [[ "$idx" -eq 0 ]]; then
+            echo "No host-side emulator log files found."
+          fi
+      - name: Save instrumentation reports and diagnostics
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-instrumentation-results
+          path: |
+            app/build/reports/androidTests/connected/
+            app/build/outputs/androidTest-results/connected/
+            build/ci/instrumentation-diagnostics/
+          if-no-files-found: warn
+          retention-days: 7
