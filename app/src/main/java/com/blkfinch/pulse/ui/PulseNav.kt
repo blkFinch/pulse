@@ -141,7 +141,9 @@ internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
                 )
                 Box(
                     modifier = Modifier
-                        .heightIn(min = dimens.minTouch)
+                        // Keep the header row no taller than the brand line so Today still fits
+                        // through Save at default scale.
+                        .heightIn(min = 32.dp)
                         .clickable(role = Role.Button, onClick = { destination = TodayDestination.Settings })
                         .padding(horizontal = 4.dp)
                         .testTag("settings-action"),
