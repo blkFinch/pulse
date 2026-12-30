@@ -2,7 +2,9 @@ package com.blkfinch.pulse.data
 
 import androidx.room.withTransaction
 import com.blkfinch.pulse.domain.ObservationTime
+import com.blkfinch.pulse.data.export.SnapshotV1
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -27,6 +29,34 @@ class PulseRepository internal constructor(
     fun observeEventTypes() = dao.observeEventTypes()
 
     fun observeReminderSettings() = dao.observeSettings().map(SettingsEntity::toReminderSettings)
+
+    /**
+     * One transactional read of every record, event type and setting.
+     *
+     * All rows are read inside a single Room transaction so the exported archive is a consistent
+     * point in time: a concurrent write either lands fully before or fully after this snapshot.
+     *
+     * [onBetweenReads] is a test seam invoked inside the transaction between the check-ins read and
+     * the events read. It is null in production and never changes the transaction's isolation; it
+     * lets a test prove the individual table reads share one transaction.
+     */
+    suspend fun snapshot(
+        exportedAt: Instant = clock.instant(),
+        onBetweenReads: (suspend () -> Unit)? = null,
+    ): SnapshotV1 = database.withTransaction {
+        val checkIns = dao.allCheckIns()
+        onBetweenReads?.invoke()
+        val events = dao.allEvents()
+        val eventTypes = dao.allEventTypes()
+        val settings = dao.settings().toReminderSettings()
+        SnapshotV1(
+            exportedAtUtc = exportedAt.truncatedTo(ChronoUnit.MILLIS),
+            checkIns = checkIns,
+            events = events,
+            eventTypes = eventTypes,
+            settings = settings,
+        )
+    }
 
     suspend fun saveCheckIn(mood: Int?, energy: Int?, libido: Int?): CheckInEntity {
         val ratings = listOfNotNull(mood, energy, libido)
