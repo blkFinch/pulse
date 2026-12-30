@@ -13,7 +13,9 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -22,6 +24,7 @@ import com.blkfinch.pulse.R
 import com.blkfinch.pulse.data.DefaultEventTypes
 import com.blkfinch.pulse.data.PulseDatabase
 import com.blkfinch.pulse.data.PulseRepository
+import com.blkfinch.pulse.domain.Metric
 import com.blkfinch.pulse.time.PulseClock
 import com.blkfinch.pulse.ui.PulseNav
 import com.blkfinch.pulse.ui.theme.PulseTheme
@@ -88,6 +91,30 @@ class CaptureScreenTest {
             }
         }
 
+        val rootBounds = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        fun ratingBounds(selectedMood: Int? = null) = Metric.entries.map { metric ->
+            val bounds = (1..5).map { score ->
+                val selection = if (metric == Metric.MOOD && score == selectedMood) ", selected" else ""
+                val description = "${metric.label}, $score of 5, ${metric.descriptorFor(score)}$selection"
+                compose.onNodeWithContentDescription(description).fetchSemanticsNode().boundsInRoot
+            }
+            assertEquals(rootBounds.left, bounds.first().left, 1f)
+            assertEquals(rootBounds.right, bounds.last().right, 1f)
+            bounds.zipWithNext().forEach { (left, right) ->
+                assertEquals(left.right, right.left, 1f)
+            }
+            bounds
+        }
+
+        fun assertSaveWidth() {
+            val bounds = compose.onNodeWithTag("capture-save").fetchSemanticsNode().boundsInRoot
+            assertEquals(rootBounds.left, bounds.left, 1f)
+            assertEquals(rootBounds.right, bounds.right, 1f)
+        }
+
+        val initialBounds = ratingBounds()
+        assertSaveWidth()
+
         val saveButton = compose.onNodeWithText(context.getString(R.string.save_check_in))
         saveButton.assertIsNotEnabled()
 
@@ -97,6 +124,13 @@ class CaptureScreenTest {
 
         val moodFourSelected = compose.onNodeWithContentDescription("Mood, 4 of 5, Good, selected")
         moodFourSelected.assertIsSelected()
+        ratingBounds(selectedMood = 4).flatten().zip(initialBounds.flatten()).forEach { (after, before) ->
+            assertEquals(before.left, after.left, 1f)
+            assertEquals(before.right, after.right, 1f)
+            assertEquals(before.top, after.top, 1f)
+            assertEquals(before.bottom, after.bottom, 1f)
+        }
+        assertSaveWidth()
         compose.onNodeWithText("4 · Good").assertIsDisplayed()
         saveButton.assertIsEnabled()
 

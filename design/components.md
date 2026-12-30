@@ -4,6 +4,12 @@ Use [the design system](DESIGN.md) and [tokens](tokens.json) with the [product s
 
 ## Today and Capture
 
+For the 1.3.1 visual refinement, use a single black background and built-in monospace styles. The PULSE wordmark and date keep 16 dp side gutters. TODAY occupies the first third of the folder row as a warm-white tab with dark text; a 2 dp warm-white rule fills the remaining width and meets the tab at its bottom edge. Do not fill inactive future tab slots.
+
+Today keeps three equal average columns and aligned history squares on the black canvas. Place a 2 dp warm-white divider edge to edge immediately below the expandable count/time row, including on empty and event-only days. Expanded history follows the divider and precedes capture. Do not add metric separators, side borders or another rule.
+
+In both manual and dedicated capture, each rating row has five equal blocks with zero gap, spanning the safe content width. Keep its metric label and selected descriptor inside 16 dp gutters. Save is full width, with its label and time inside the same gutters. The dedicated entry does not show the Today tab, averages or history.
+
 **Daily averages.** Use three equal columns in Mood, Energy, Libido order. Show each mean to one decimal. Below each mean, draw one small square per check-in, oldest first. Keep a missing slot for a skipped metric so the columns correspond. Exclude events from the strip. Show the check-in count and latest check-in time in a single expandable row. With no check-ins show “No check-ins today” and omit the time. Keep event history accessible even on event-only days.
 
 **Rating row.** Put the metric name above five solid, equally sized blocks ordered low to high. Leave the blocks free of glyphs, numbers and checkmarks. Use the same five colors in Capture, Today history and Year.
