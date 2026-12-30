@@ -30,6 +30,27 @@ internal interface PulseDao {
     @Query("SELECT * FROM event_types WHERE id = :id")
     suspend fun eventType(id: String): EventTypeEntity?
 
+    @Query("SELECT * FROM event_types WHERE active_name_key = :key LIMIT 1")
+    suspend fun activeEventType(key: String): EventTypeEntity?
+
+    @Query("SELECT * FROM event_types WHERE archived = 0 ORDER BY sort_order, id")
+    suspend fun activeEventTypes(): List<EventTypeEntity>
+
+    @Query("SELECT * FROM event_types ORDER BY sort_order, id")
+    suspend fun eventTypes(): List<EventTypeEntity>
+
+    @Insert
+    suspend fun insertEventType(eventType: EventTypeEntity)
+
+    @Update
+    suspend fun updateEventType(eventType: EventTypeEntity)
+
+    @Query("DELETE FROM events WHERE id = :id")
+    suspend fun deleteEvent(id: String): Int
+
+    @Query("DELETE FROM checkins WHERE id = :id")
+    suspend fun deleteCheckIn(id: String): Int
+
     @Insert
     suspend fun insertCheckIn(checkIn: CheckInEntity)
 

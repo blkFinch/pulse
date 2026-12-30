@@ -4,13 +4,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.blkfinch.pulse.data.CheckInEntity
+import com.blkfinch.pulse.data.EventTypeEntity
 import com.blkfinch.pulse.data.PulseRepository
 import com.blkfinch.pulse.domain.Metric
 import java.time.LocalTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -55,16 +58,83 @@ data class CaptureUiState(
     val savedCount: Int = 0,
     val lastSavedAt: LocalTime? = null,
     val shouldClose: Boolean = false,
+    val pendingEventWrites: Int = 0,
+    val undoInProgress: Boolean = false,
+    val loggedEvent: LoggedEvent? = null,
+    val eventFailure: EventFailure? = null,
 ) {
     val canSave: Boolean get() = draft.hasSelection && !isSaving
+}
+
+data class LoggedEvent(val id: String, val name: String, val time: LocalTime)
+
+sealed interface EventFailure {
+    data class Log(val type: EventTypeEntity) : EventFailure
+    data class Undo(val event: LoggedEvent) : EventFailure
 }
 
 class CaptureViewModel(
     private val saver: CheckInSaver,
     private val closeOnSave: Boolean = false,
+    private val repository: PulseRepository? = null,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(CaptureUiState())
     val uiState: StateFlow<CaptureUiState> = _uiState.asStateFlow()
+    val eventTypes: StateFlow<List<EventTypeEntity>> = repository?.observeEventTypes()
+        ?.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        ?: MutableStateFlow(emptyList())
+
+    fun logEvent(type: EventTypeEntity) {
+        val records = repository ?: return
+        _uiState.update { state ->
+            state.copy(
+                pendingEventWrites = state.pendingEventWrites + 1,
+                eventFailure = state.eventFailure.takeUnless { it == EventFailure.Log(type) },
+            )
+        }
+        viewModelScope.launch {
+            try {
+                val event = records.logEvent(type.id)
+                _uiState.update {
+                    it.copy(loggedEvent = LoggedEvent(event.id, type.displayName, event.observation.localTime))
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update { it.copy(eventFailure = EventFailure.Log(type)) }
+            } finally {
+                _uiState.update { it.copy(pendingEventWrites = it.pendingEventWrites - 1) }
+            }
+        }
+    }
+
+    fun undoEvent(event: LoggedEvent) {
+        val records = repository ?: return
+        val state = _uiState.value
+        if (state.undoInProgress) return
+        _uiState.update {
+            it.copy(
+                undoInProgress = true,
+                eventFailure = it.eventFailure.takeUnless { failure -> failure == EventFailure.Undo(event) },
+            )
+        }
+        viewModelScope.launch {
+            try {
+                records.deleteEvent(event.id)
+                _uiState.update { it.copy(loggedEvent = it.loggedEvent.takeUnless { saved -> saved?.id == event.id }) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update { it.copy(eventFailure = EventFailure.Undo(event)) }
+            } finally {
+                _uiState.update { it.copy(undoInProgress = false) }
+            }
+        }
+    }
+
+    fun dismissEventFailure() {
+        _uiState.update { it.copy(eventFailure = null) }
+    }
 
     fun toggleRating(metric: Metric, score: Int) {
         require(score in 1..5) { "Rating must be between 1 and 5." }
@@ -159,7 +229,7 @@ class CaptureViewModel(
                 val saver = CheckInSaver { mood, energy, libido ->
                     repository.saveCheckIn(mood, energy, libido)
                 }
-                return CaptureViewModel(saver = saver, closeOnSave = closeOnSave) as T
+                return CaptureViewModel(saver = saver, closeOnSave = closeOnSave, repository = repository) as T
             }
         }
     }

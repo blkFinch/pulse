@@ -61,6 +61,7 @@ fun TodayScreen(
     onSave: () -> Unit,
     onDismissSavedFeedback: () -> Unit,
     modifier: Modifier = Modifier,
+    eventContent: @Composable () -> Unit = {},
 ) {
     val colors = PulseTheme.colors
     val dimens = PulseTheme.dimens
@@ -136,6 +137,7 @@ fun TodayScreen(
             onToggleRating = onToggleRating,
             onClearRating = onClearRating,
             onSave = onSave,
+            eventContent = eventContent,
         )
 
         if (captureState.lastSavedAt != null) {

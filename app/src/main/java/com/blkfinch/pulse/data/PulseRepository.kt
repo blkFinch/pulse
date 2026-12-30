@@ -18,6 +18,8 @@ class PulseRepository internal constructor(
 ) {
     private val dao = database.pulseDao()
 
+    private fun updatedAt() = clock.instant().truncatedTo(ChronoUnit.MILLIS)
+
     fun observeCheckIns(day: LocalDate) = dao.observeCheckIns(day)
 
     fun observeEvents(day: LocalDate) = dao.observeEvents(day)
@@ -54,6 +56,110 @@ class PulseRepository internal constructor(
             dao.insertEvent(event)
         }
         return event
+    }
+
+    suspend fun createEventType(name: String): EventTypeEntity {
+        val key = eventTypeNameKey(name)
+        return database.withTransaction {
+            ensureAvailableName(key)
+            val types = dao.eventTypes()
+            val now = updatedAt()
+            val eventType = EventTypeEntity(
+                id = UUID.randomUUID().toString(),
+                displayName = name.trim(),
+                sortOrder = (types.maxOfOrNull(EventTypeEntity::sortOrder) ?: -1) + 1,
+                archived = false,
+                activeNameKey = key,
+                createdAt = now,
+                updatedAt = now,
+            )
+            dao.insertEventType(eventType)
+            eventType
+        }
+    }
+
+    suspend fun renameEventType(id: String, name: String): EventTypeEntity {
+        val key = eventTypeNameKey(name)
+        return database.withTransaction {
+            val current = requireNotNull(dao.eventType(id)) { "Event type no longer exists." }
+            if (!current.archived) ensureAvailableName(key, excludingId = id)
+            val updated = current.copy(
+                displayName = name.trim(),
+                activeNameKey = if (current.archived) null else key,
+                updatedAt = updatedAt(),
+            )
+            dao.updateEventType(updated)
+            updated
+        }
+    }
+
+    suspend fun setEventTypeArchived(id: String, archived: Boolean): EventTypeEntity = database.withTransaction {
+        val current = requireNotNull(dao.eventType(id)) { "Event type no longer exists." }
+        if (current.archived == archived) return@withTransaction current
+        val key = if (archived) null else eventTypeNameKey(current.displayName)
+        if (key != null) ensureAvailableName(key, excludingId = id)
+        val updated = current.copy(archived = archived, activeNameKey = key, updatedAt = updatedAt())
+        dao.updateEventType(updated)
+        updated
+    }
+
+    suspend fun moveEventType(id: String, direction: Int) {
+        require(direction == -1 || direction == 1) { "Direction must be -1 or 1." }
+        database.withTransaction {
+            val active = dao.activeEventTypes()
+            val index = active.indexOfFirst { it.id == id }
+            require(index >= 0) { "Active event type no longer exists." }
+            val neighborIndex = index + direction
+            if (neighborIndex !in active.indices) return@withTransaction
+
+            val current = active[index]
+            val neighbor = active[neighborIndex]
+            val now = updatedAt()
+            dao.updateEventType(neighbor.copy(sortOrder = current.sortOrder, updatedAt = now))
+            dao.updateEventType(current.copy(sortOrder = neighbor.sortOrder, updatedAt = now))
+        }
+    }
+
+    suspend fun deleteEvent(id: String) {
+        dao.deleteEvent(id)
+    }
+
+    suspend fun deleteCheckIn(id: String) {
+        dao.deleteCheckIn(id)
+    }
+
+    suspend fun editCheckIn(
+        id: String,
+        mood: Int?,
+        energy: Int?,
+        libido: Int?,
+        local: LocalDateTime? = null,
+        offset: ZoneOffset? = null,
+    ) {
+        val ratings = listOfNotNull(mood, energy, libido)
+        require(ratings.isNotEmpty() && ratings.all { it in 1..5 }) {
+            "Select at least one rating from 1 to 5."
+        }
+        require(local != null || offset == null) { "An offset requires an edited local time." }
+        database.withTransaction {
+            val record = requireNotNull(dao.checkIn(id)) { "Check-in no longer exists." }
+            val observation = if (local == null) {
+                record.observation
+            } else {
+                RecordedObservation(
+                    ObservationTime.resolveEdit(local, ZoneId.of(record.observation.zoneId), offset),
+                )
+            }
+            dao.updateCheckIn(
+                record.copy(
+                    observation = observation,
+                    mood = mood,
+                    energy = energy,
+                    libido = libido,
+                    updatedAt = updatedAt(),
+                ),
+            )
+        }
     }
 
     suspend fun editCheckInTime(
@@ -95,4 +201,20 @@ class PulseRepository internal constructor(
     suspend fun saveReminderSettings(settings: ReminderSettings) {
         check(dao.updateSettings(SettingsEntity(settings)) == 1) { "Reminder settings are missing." }
     }
+
+    private suspend fun ensureAvailableName(key: String, excludingId: String? = null) {
+        val existing = dao.activeEventType(key)
+        if (existing != null && existing.id != excludingId) throw EventTypeNameException.Duplicate()
+    }
+
+    private fun eventTypeNameKey(name: String): String = try {
+        activeEventTypeKey(name)
+    } catch (_: IllegalArgumentException) {
+        throw EventTypeNameException.Blank()
+    }
+}
+
+open class EventTypeNameException private constructor(message: String) : IllegalArgumentException(message) {
+    class Blank : EventTypeNameException("Enter an event type name.")
+    class Duplicate : EventTypeNameException("An active event type already uses that name.")
 }
