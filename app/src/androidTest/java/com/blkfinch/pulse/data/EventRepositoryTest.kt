@@ -94,8 +94,7 @@ class EventRepositoryTest {
         val before = repository.observeEventTypes().first().filterNot(EventTypeEntity::archived).map(EventTypeEntity::id)
         repository.moveEventType(custom.id, -1)
         val after = repository.observeEventTypes().first().filterNot(EventTypeEntity::archived).map(EventTypeEntity::id)
-        assertEquals(before.last(), after.last())
-        assertEquals(custom.id, after[after.lastIndex - 1])
+        assertEquals(before.dropLast(2) + listOf(custom.id, before[before.lastIndex - 1]), after)
         repository.moveEventType(custom.id, 1)
         assertEquals(before, repository.observeEventTypes().first().filterNot(EventTypeEntity::archived).map(EventTypeEntity::id))
     }
