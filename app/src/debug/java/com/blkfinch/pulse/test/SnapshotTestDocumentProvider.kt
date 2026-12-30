@@ -9,10 +9,12 @@ import java.io.File
 import java.io.FileNotFoundException
 
 /**
- * Stands in for Android's Create Document picker in device tests.
+ * Debug-only stand-in for Android's Create Document picker, used by `SnapshotExporterTest`.
  *
- * The provider lives in the test APK, a separate app from the app under test, so it is exported
- * and its output file is read back through the resolver. [failOnOpen] simulates an unusable target.
+ * It is declared in the debug manifest so it is owned by the app under test: the instrumentation
+ * and the provider share a process and UID, so the export runs through a real
+ * [android.content.ContentResolver] with no cross-app access. It is never part of a release build.
+ * [failOnOpen] simulates an unusable destination.
  */
 class SnapshotTestDocumentProvider : ContentProvider() {
     override fun onCreate(): Boolean = true
