@@ -80,6 +80,7 @@ class CaptureViewModel(
     private val closeOnSave: Boolean = false,
     private val repository: PulseRepository? = null,
     private val eventWriter: (suspend (String) -> EventEntity)? = repository?.let { it::logEvent },
+    private val eventDeleter: (suspend (String) -> Unit)? = repository?.let { it::deleteEvent },
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(CaptureUiState())
     val uiState: StateFlow<CaptureUiState> = _uiState.asStateFlow()
@@ -124,7 +125,7 @@ class CaptureViewModel(
     fun undoEvent(event: LoggedEvent) = undoEvent(event, retry = null)
 
     private fun undoEvent(event: LoggedEvent, retry: EventFailure.Undo?) {
-        val records = repository ?: return
+        val delete = eventDeleter ?: return
         _uiState.update { state ->
             if (state.undoInProgress || (retry != null && state.eventFailure !== retry)) return
             state.copy(
@@ -134,7 +135,7 @@ class CaptureViewModel(
         }
         viewModelScope.launch {
             try {
-                records.deleteEvent(event.id)
+                delete(event.id)
                 onEventMutationSucceeded(event.id)
             } catch (cancelled: CancellationException) {
                 throw cancelled

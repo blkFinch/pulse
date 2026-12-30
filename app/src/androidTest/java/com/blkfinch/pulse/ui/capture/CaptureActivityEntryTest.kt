@@ -30,6 +30,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -125,6 +126,99 @@ class CaptureActivityEntryTest {
             }
         } finally {
             failFirstWrite.cancel()
+            finishRetry.cancel()
+            database.close()
+            app.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
+    fun dedicatedCaptureWaitsForOneUndoRetryAfterSavingCheckIn() {
+        val app = ApplicationProvider.getApplicationContext<PulseApplication>()
+        val clock = Clock.fixed(Instant.parse("2026-03-10T11:42:00Z"), ZoneOffset.UTC)
+        val today = LocalDate.of(2026, 3, 10)
+        val databaseName = "test-dedicated-undo-${UUID.randomUUID()}.db"
+        val database = PulseDatabase.open(app, databaseName, clock)
+        val repository = PulseRepository(database, clock) { ZoneOffset.UTC }
+        val failFirstDelete = CompletableDeferred<Unit>()
+        val finishRetry = CompletableDeferred<Unit>()
+        val retryCommitted = CompletableDeferred<Unit>()
+        val committedAtClose = AtomicBoolean()
+        val deleteAttempts = AtomicInteger()
+        val model = CaptureViewModel(
+            saver = CheckInSaver(repository::saveCheckIn),
+            closeOnSave = true,
+            repository = repository,
+            eventDeleter = { id ->
+                if (deleteAttempts.incrementAndGet() == 1) {
+                    failFirstDelete.await()
+                    error("First event deletion failed")
+                }
+                finishRetry.await()
+                repository.deleteEvent(id)
+                retryCommitted.complete(Unit)
+            },
+        )
+        val clockState = PulseClock(clock) { ZoneOffset.UTC }
+        val mealKey = "capture-event-${DefaultEventTypes.definitions.first().first}"
+        try {
+            val intent = Intent(app, CaptureActivity::class.java)
+            ActivityScenario.launchActivityForResult<CaptureActivity>(intent).use { scenario ->
+                scenario.onActivity { activity ->
+                    activity.setContent {
+                        DedicatedCapture(clockState, model, repository) { saved ->
+                            committedAtClose.set(retryCommitted.isCompleted)
+                            activity.setResult(if (saved) Activity.RESULT_OK else Activity.RESULT_CANCELED)
+                            activity.finish()
+                        }
+                    }
+                }
+                compose.waitUntil(timeoutMillis = 5_000) {
+                    compose.onAllNodesWithTag(mealKey).fetchSemanticsNodes().isNotEmpty()
+                }
+                val mood = compose.onNodeWithContentDescription("Mood, 4 of 5, Good")
+                val save = compose.onNodeWithTag("capture-save")
+                mood.performScrollTo().performClick()
+                compose.onNodeWithTag(mealKey).performScrollTo().performClick()
+                compose.waitUntil(timeoutMillis = 5_000) { model.uiState.value.loggedEvent != null }
+                val event = runBlocking { repository.observeEvents(today).first().single() }
+                compose.onNodeWithTag("undo-event").performScrollTo().performClick()
+                compose.waitUntil(timeoutMillis = 5_000) { deleteAttempts.get() == 1 }
+                save.performScrollTo().performClick()
+                compose.waitUntil(timeoutMillis = 5_000) { model.uiState.value.shouldClose }
+                assertTrue(model.uiState.value.undoInProgress)
+                assertEquals(Lifecycle.State.RESUMED, scenario.state)
+                val checkIn = runBlocking { repository.observeCheckIns(today).first().single() }
+                assertEquals(4, checkIn.mood)
+
+                failFirstDelete.complete(Unit)
+                compose.waitUntil(timeoutMillis = 5_000) { !model.uiState.value.undoInProgress }
+                compose.onNodeWithText("Could not undo Meal.").assertExists()
+                assertEquals(Lifecycle.State.RESUMED, scenario.state)
+                compose.onNodeWithText("Dismiss").assertIsEnabled()
+                val failure = model.uiState.value.eventFailure as EventFailure.Undo
+                assertEquals(event.id, failure.event.id)
+                compose.onNodeWithText("Retry").performScrollTo().assertIsEnabled().performClick()
+                compose.waitUntil(timeoutMillis = 5_000) { deleteAttempts.get() == 2 }
+                // Replay the same Retry callback while the first retry is suspended.
+                compose.runOnIdle { model.retryEventFailure(failure) }
+                assertEquals(2, deleteAttempts.get())
+                assertTrue(model.uiState.value.undoInProgress)
+                assertEquals(Lifecycle.State.RESUMED, scenario.state)
+                assertEquals(listOf(event), runBlocking { repository.observeEvents(today).first() })
+
+                finishRetry.complete(Unit)
+                compose.waitUntil(timeoutMillis = 5_000) { scenario.state == Lifecycle.State.DESTROYED }
+                assertEquals(Activity.RESULT_OK, scenario.result.resultCode)
+                assertTrue(committedAtClose.get())
+                assertEquals(2, deleteAttempts.get())
+                runBlocking {
+                    assertEquals(listOf(checkIn), repository.observeCheckIns(today).first())
+                    assertTrue(repository.observeEvents(today).first().isEmpty())
+                }
+            }
+        } finally {
+            failFirstDelete.cancel()
             finishRetry.cancel()
             database.close()
             app.deleteDatabase(databaseName)
