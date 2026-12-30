@@ -2,7 +2,9 @@ package com.blkfinch.pulse.data
 
 import androidx.room.withTransaction
 import com.blkfinch.pulse.domain.ObservationTime
+import com.blkfinch.pulse.data.export.SnapshotV1
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -27,6 +29,22 @@ class PulseRepository internal constructor(
     fun observeEventTypes() = dao.observeEventTypes()
 
     fun observeReminderSettings() = dao.observeSettings().map(SettingsEntity::toReminderSettings)
+
+    /**
+     * One transactional read of every record, event type and setting.
+     *
+     * All rows are read inside a single Room transaction so the exported archive is a consistent
+     * point in time: a concurrent write either lands fully before or fully after this snapshot.
+     */
+    suspend fun snapshot(exportedAt: Instant = clock.instant()): SnapshotV1 = database.withTransaction {
+        SnapshotV1(
+            exportedAtUtc = exportedAt.truncatedTo(ChronoUnit.MILLIS),
+            checkIns = dao.allCheckIns(),
+            events = dao.allEvents(),
+            eventTypes = dao.allEventTypes(),
+            settings = dao.settings().toReminderSettings(),
+        )
+    }
 
     suspend fun saveCheckIn(mood: Int?, energy: Int?, libido: Int?): CheckInEntity {
         val ratings = listOfNotNull(mood, energy, libido)

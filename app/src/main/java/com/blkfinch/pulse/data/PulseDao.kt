@@ -39,6 +39,18 @@ internal interface PulseDao {
     @Query("SELECT * FROM event_types ORDER BY sort_order, id")
     suspend fun eventTypes(): List<EventTypeEntity>
 
+    @Query("SELECT * FROM checkins ORDER BY observed_at_utc, id")
+    suspend fun allCheckIns(): List<CheckInEntity>
+
+    @Query("SELECT * FROM events ORDER BY observed_at_utc, id")
+    suspend fun allEvents(): List<EventEntity>
+
+    @Query("SELECT * FROM event_types ORDER BY sort_order, id")
+    suspend fun allEventTypes(): List<EventTypeEntity>
+
+    @Query("SELECT * FROM settings WHERE id = ${SettingsEntity.ID}")
+    suspend fun settings(): SettingsEntity
+
     @Insert
     suspend fun insertEventType(eventType: EventTypeEntity)
 

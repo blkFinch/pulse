@@ -17,3 +17,10 @@ events.csv
 event_types.csv
 backup.json
 pulse-*.zip
+
+# Synthetic, documented export example (safety rules above ignore raw exports).
+!docs/examples/pulse-v1/manifest.json
+!docs/examples/pulse-v1/checkins.csv
+!docs/examples/pulse-v1/events.csv
+!docs/examples/pulse-v1/event_types.csv
+!docs/examples/pulse-v1/backup.json
