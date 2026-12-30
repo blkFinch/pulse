@@ -70,7 +70,7 @@ fun CaptureForm(
             RatingRow(
                 metric = metric,
                 selectedScore = state.draft.ratingFor(metric),
-                enabled = !state.isSaving,
+                enabled = state.canEditRatings,
                 onToggle = { score -> onToggleRating(metric, score) },
                 onClear = { onClearRating(metric) },
             )

@@ -75,6 +75,7 @@ internal fun DailyRecordsScreen(
     repository: PulseRepository,
     initialDate: LocalDate,
     onBack: () -> Unit,
+    onEventMutationSucceeded: (String) -> Unit,
 ) {
     var date by remember { mutableStateOf(initialDate) }
     val records by key(date) {
@@ -166,7 +167,9 @@ internal fun DailyRecordsScreen(
                 if (edit.checkIn != null) {
                     repository.editCheckIn(edit.checkIn.id, mood, energy, libido, local, offset)
                 } else if (local != null) {
-                    repository.editEventTime(requireNotNull(edit.event).id, local, offset)
+                    val eventId = requireNotNull(edit.event).id
+                    repository.editEventTime(eventId, local, offset)
+                    onEventMutationSucceeded(eventId)
                 }
                 editing = null
                 feedback = "Record updated"
@@ -194,7 +197,11 @@ internal fun DailyRecordsScreen(
                         scope.launch {
                             try {
                                 if (remove.checkIn != null) repository.deleteCheckIn(remove.checkIn.id)
-                                else repository.deleteEvent(requireNotNull(remove.event).id)
+                                else {
+                                    val eventId = requireNotNull(remove.event).id
+                                    repository.deleteEvent(eventId)
+                                    onEventMutationSucceeded(eventId)
+                                }
                                 deleting = null
                                 deleteError = null
                                 feedback = "Record deleted"

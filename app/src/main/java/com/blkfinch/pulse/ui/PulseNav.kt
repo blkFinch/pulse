@@ -84,7 +84,12 @@ internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
             return
         }
         TodayDestination.DailyRecords -> {
-            DailyRecordsScreen(repository, todayState.date, onBack = backToToday)
+            DailyRecordsScreen(
+                repository,
+                todayState.date,
+                onBack = backToToday,
+                onEventMutationSucceeded = captureViewModel::onEventMutationSucceeded,
+            )
             return
         }
         TodayDestination.Today -> Unit

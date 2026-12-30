@@ -57,12 +57,14 @@ internal fun DedicatedCapture(
     val moment by pulseClock.moment.collectAsStateWithLifecycle()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val writing = state.isSaving || state.pendingEventWrites > 0 || state.undoInProgress
+    val readyToClose = state.shouldClose && !writing && state.eventFailure == null
+    val closeEnabled = !writing && !state.shouldClose
     val scrollState = rememberScrollState()
     var managing by rememberSaveable { mutableStateOf(false) }
     BackHandler(managing) { managing = false }
-    BackHandler(writing && !managing) {}
-    LaunchedEffect(state.shouldClose, writing) {
-        if (state.shouldClose && !writing) {
+    BackHandler(!closeEnabled && !managing) {}
+    LaunchedEffect(readyToClose) {
+        if (readyToClose) {
             viewModel.onCloseHandled()
             onClose(true)
         }
@@ -78,7 +80,7 @@ internal fun DedicatedCapture(
             onClearRating = viewModel::clearRating,
             onSave = viewModel::save,
             onClose = { onClose(false) },
-            closeEnabled = !writing,
+            closeEnabled = closeEnabled,
             scrollState = scrollState,
             eventContent = {
                 if (repository != null) {
@@ -86,7 +88,7 @@ internal fun DedicatedCapture(
                         state = state,
                         viewModel = viewModel,
                         onManage = { managing = true },
-                        enabled = !state.isSaving && !state.shouldClose,
+                        enabled = !state.isSaving,
                     )
                 }
             },

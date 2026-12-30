@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.blkfinch.pulse.data.CheckInEntity
+import com.blkfinch.pulse.data.EventEntity
 import com.blkfinch.pulse.data.EventTypeEntity
 import com.blkfinch.pulse.data.PulseRepository
 import com.blkfinch.pulse.domain.Metric
@@ -63,7 +64,8 @@ data class CaptureUiState(
     val loggedEvent: LoggedEvent? = null,
     val eventFailure: EventFailure? = null,
 ) {
-    val canSave: Boolean get() = draft.hasSelection && !isSaving
+    val canEditRatings: Boolean get() = !isSaving && !shouldClose
+    val canSave: Boolean get() = draft.hasSelection && canEditRatings
 }
 
 data class LoggedEvent(val id: String, val name: String, val time: LocalTime)
@@ -77,6 +79,7 @@ class CaptureViewModel(
     private val saver: CheckInSaver,
     private val closeOnSave: Boolean = false,
     private val repository: PulseRepository? = null,
+    private val eventWriter: (suspend (String) -> EventEntity)? = repository?.let { it::logEvent },
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(CaptureUiState())
     val uiState: StateFlow<CaptureUiState> = _uiState.asStateFlow()
@@ -84,9 +87,19 @@ class CaptureViewModel(
         ?.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
         ?: MutableStateFlow(emptyList())
 
-    fun logEvent(type: EventTypeEntity) {
-        val records = repository ?: return
+    fun retryEventFailure(failure: EventFailure) {
+        when (failure) {
+            is EventFailure.Log -> logEvent(failure.type, retry = failure)
+            is EventFailure.Undo -> undoEvent(failure.event, retry = failure)
+        }
+    }
+
+    fun logEvent(type: EventTypeEntity) = logEvent(type, retry = null)
+
+    private fun logEvent(type: EventTypeEntity, retry: EventFailure.Log?) {
+        val write = eventWriter ?: return
         _uiState.update { state ->
+            if (retry != null && state.eventFailure !== retry) return
             state.copy(
                 pendingEventWrites = state.pendingEventWrites + 1,
                 eventFailure = state.eventFailure.takeUnless { it == EventFailure.Log(type) },
@@ -94,7 +107,7 @@ class CaptureViewModel(
         }
         viewModelScope.launch {
             try {
-                val event = records.logEvent(type.id)
+                val event = write(type.id)
                 _uiState.update {
                     it.copy(loggedEvent = LoggedEvent(event.id, type.displayName, event.observation.localTime))
                 }
@@ -108,20 +121,21 @@ class CaptureViewModel(
         }
     }
 
-    fun undoEvent(event: LoggedEvent) {
+    fun undoEvent(event: LoggedEvent) = undoEvent(event, retry = null)
+
+    private fun undoEvent(event: LoggedEvent, retry: EventFailure.Undo?) {
         val records = repository ?: return
-        val state = _uiState.value
-        if (state.undoInProgress) return
-        _uiState.update {
-            it.copy(
+        _uiState.update { state ->
+            if (state.undoInProgress || (retry != null && state.eventFailure !== retry)) return
+            state.copy(
                 undoInProgress = true,
-                eventFailure = it.eventFailure.takeUnless { failure -> failure == EventFailure.Undo(event) },
+                eventFailure = state.eventFailure.takeUnless { it == EventFailure.Undo(event) },
             )
         }
         viewModelScope.launch {
             try {
                 records.deleteEvent(event.id)
-                _uiState.update { it.copy(loggedEvent = it.loggedEvent.takeUnless { saved -> saved?.id == event.id }) }
+                onEventMutationSucceeded(event.id)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -136,10 +150,19 @@ class CaptureViewModel(
         _uiState.update { it.copy(eventFailure = null) }
     }
 
+    internal fun onEventMutationSucceeded(id: String) {
+        _uiState.update { state ->
+            state.copy(
+                loggedEvent = state.loggedEvent?.takeUnless { it.id == id },
+                eventFailure = state.eventFailure?.takeUnless { it is EventFailure.Undo && it.event.id == id },
+            )
+        }
+    }
+
     fun toggleRating(metric: Metric, score: Int) {
         require(score in 1..5) { "Rating must be between 1 and 5." }
         _uiState.update { state ->
-            if (state.isSaving) {
+            if (!state.canEditRatings) {
                 state
             } else {
                 state.copy(
@@ -153,7 +176,7 @@ class CaptureViewModel(
 
     fun clearRating(metric: Metric) {
         _uiState.update { state ->
-            if (state.isSaving) {
+            if (!state.canEditRatings) {
                 state
             } else {
                 state.copy(

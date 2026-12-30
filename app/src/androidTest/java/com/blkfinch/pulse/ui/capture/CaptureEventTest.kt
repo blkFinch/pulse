@@ -1,5 +1,6 @@
 package com.blkfinch.pulse.ui.capture
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
@@ -28,6 +29,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -133,6 +136,74 @@ class CaptureEventTest {
     }
 
     @Test
+    fun dailyEventEditsReconcileOnlyMatchingFeedbackAndKeepRatingDraft() {
+        launchToday()
+        waitForTag(mealKey)
+        clickTag(mealKey)
+        waitForText("Meal logged · 11:42")
+        val first = runBlocking { repository.observeEvents(today).first().single() }
+
+        now = now.plusSeconds(60)
+        clickTag(mealKey)
+        waitForText("Meal logged · 11:43")
+        val second = runBlocking { repository.observeEvents(today).first().maxBy { it.observation.instant } }
+        compose.onNodeWithContentDescription("Mood, 4 of 5, Good").performScrollTo().performClick()
+
+        compose.onNodeWithText("Daily records").performScrollTo().performClick()
+        val firstRow = "event-${first.id}"
+        waitForTag(firstRow)
+        clickTag("$firstRow-edit")
+        compose.onNodeWithTag("records-edit-time").performTextReplacement("10:42:00.000")
+        compose.onNodeWithTag("records-save-edit").performClick()
+        waitForTag("records-feedback")
+        clickTag("records-back")
+
+        waitForText("Meal logged · 11:43")
+        compose.onNodeWithContentDescription("Mood, 4 of 5, Good, selected").assertIsSelected()
+        runBlocking {
+            assertEquals(10, repository.observeEvents(today).first().single { it.id == first.id }.observation.localTime.hour)
+        }
+
+        compose.onNodeWithText("Daily records").performScrollTo().performClick()
+        val secondRow = "event-${second.id}"
+        waitForTag(secondRow)
+        clickTag("$secondRow-edit")
+        compose.onNodeWithTag("records-edit-date").performTextReplacement(today.plusDays(1).toString())
+        compose.onNodeWithTag("records-save-edit").performClick()
+        waitForTag("records-feedback")
+        clickTag("records-back")
+
+        compose.onAllNodesWithText("Meal logged · 11:43").assertCountEquals(0)
+        compose.onAllNodesWithTag("undo-event").assertCountEquals(0)
+        compose.onNodeWithContentDescription("Mood, 4 of 5, Good, selected").assertIsSelected()
+        runBlocking {
+            assertEquals(first.id, repository.observeEvents(today).first().single().id)
+            assertEquals(second.id, repository.observeEvents(today.plusDays(1)).first().single().id)
+        }
+    }
+
+    @Test
+    fun dailyEventDeleteClearsMatchingTodayFeedback() {
+        launchToday()
+        waitForTag(mealKey)
+        clickTag(mealKey)
+        waitForText("Meal logged · 11:42")
+        val event = runBlocking { repository.observeEvents(today).first().single() }
+
+        compose.onNodeWithText("Daily records").performScrollTo().performClick()
+        val row = "event-${event.id}"
+        waitForTag(row)
+        clickTag("$row-delete")
+        compose.onNodeWithTag("records-confirm-delete").performClick()
+        waitForTag("records-empty")
+        clickTag("records-back")
+
+        compose.onNodeWithText("Meal logged · 11:42").assertDoesNotExist()
+        compose.onNodeWithTag("undo-event").assertDoesNotExist()
+        assertTrue(runBlocking { repository.observeEvents(today).first().isEmpty() })
+    }
+
+    @Test
     fun manageRemainsAvailableWithEveryDefaultArchived() {
         runBlocking {
             for ((id, _) in DefaultEventTypes.definitions) repository.setEventTypeArchived(id, true)
@@ -175,6 +246,43 @@ class CaptureEventTest {
         clickTag("capture-save")
         compose.waitUntil(timeoutMillis = 5_000) { completion.get() == true }
         assertEquals(mealId, runBlocking { repository.observeEvents(today).first().single().eventTypeId })
+    }
+
+    @Test
+    fun repeatedRetryWhileLogIsInFlightSchedulesAndCommitsOneEvent() {
+        val meal = runBlocking { repository.observeEventTypes().first().single { it.id == mealId } }
+        val writeAttempts = AtomicInteger()
+        val finishRetry = CompletableDeferred<Unit>()
+        val model = CaptureViewModel(
+            saver = CheckInSaver(repository::saveCheckIn),
+            repository = repository,
+            eventWriter = { id ->
+                if (writeAttempts.incrementAndGet() == 1) error("First event write failed")
+                finishRetry.await()
+                repository.logEvent(id)
+            },
+        )
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        try {
+            instrumentation.runOnMainSync { model.logEvent(meal) }
+            compose.waitUntil(timeoutMillis = 5_000) { model.uiState.value.eventFailure is EventFailure.Log }
+            val failure = checkNotNull(model.uiState.value.eventFailure)
+
+            instrumentation.runOnMainSync {
+                model.retryEventFailure(failure)
+                model.retryEventFailure(failure)
+            }
+            assertEquals(1, model.uiState.value.pendingEventWrites)
+            assertTrue(runBlocking { repository.observeEvents(today).first().isEmpty() })
+
+            finishRetry.complete(Unit)
+            compose.waitUntil(timeoutMillis = 5_000) { model.uiState.value.pendingEventWrites == 0 }
+            assertEquals(2, writeAttempts.get())
+            assertNull(model.uiState.value.eventFailure)
+            assertEquals(mealId, runBlocking { repository.observeEvents(today).first().single().eventTypeId })
+        } finally {
+            finishRetry.cancel()
+        }
     }
 
     private fun launchToday() {

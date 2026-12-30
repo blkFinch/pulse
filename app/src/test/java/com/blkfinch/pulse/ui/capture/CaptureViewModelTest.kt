@@ -110,6 +110,12 @@ class CaptureViewModelTest {
         assertEquals(CaptureDraft(), vm.uiState.value.draft)
         assertTrue(vm.uiState.value.shouldClose)
 
+        vm.toggleRating(Metric.MOOD, 5)
+        vm.save()
+        advanceUntilIdle()
+        assertEquals(CaptureDraft(), vm.uiState.value.draft)
+        assertEquals(listOf(Triple(4, 2, 3)), captured)
+
         vm.onCloseHandled()
         assertFalse(vm.uiState.value.shouldClose)
     }

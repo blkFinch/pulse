@@ -38,6 +38,7 @@ internal fun CaptureEvents(
 ) {
     val eventTypes by viewModel.eventTypes.collectAsStateWithLifecycle()
     val activeTypes = eventTypes.filterNot { it.archived }
+    val canStartEventAction = enabled && !state.shouldClose
     val colors = PulseTheme.colors
     val minTouch = PulseTheme.dimens.minTouch
     Column(
@@ -48,7 +49,7 @@ internal fun CaptureEvents(
     ) {
         FlowRow(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
             Text("EVENTS", style = PulseTheme.type.section, modifier = Modifier.padding(top = 16.dp))
-            TextButton(onClick = onManage, enabled = enabled, modifier = Modifier.heightIn(min = minTouch)) {
+            TextButton(onClick = onManage, enabled = canStartEventAction, modifier = Modifier.heightIn(min = minTouch)) {
                 Text("Manage")
             }
         }
@@ -61,7 +62,7 @@ internal fun CaptureEvents(
                 )
                 TextButton(
                     onClick = { viewModel.undoEvent(event) },
-                    enabled = enabled && !state.undoInProgress,
+                    enabled = canStartEventAction && !state.undoInProgress,
                     modifier = Modifier.heightIn(min = minTouch).testTag("undo-event"),
                 ) {
                     Text("Undo")
@@ -77,12 +78,7 @@ internal fun CaptureEvents(
             FlowRow {
                 TextButton(
                     enabled = enabled && !state.undoInProgress,
-                    onClick = {
-                        when (failure) {
-                            is EventFailure.Log -> viewModel.logEvent(failure.type)
-                            is EventFailure.Undo -> viewModel.undoEvent(failure.event)
-                        }
-                    },
+                    onClick = { viewModel.retryEventFailure(failure) },
                     modifier = Modifier.heightIn(min = minTouch),
                 ) { Text("Retry") }
                 TextButton(
@@ -92,7 +88,7 @@ internal fun CaptureEvents(
             }
         }
         if (activeTypes.isEmpty() && eventTypes.isNotEmpty()) {
-            TextButton(onClick = onManage, enabled = enabled, modifier = Modifier.heightIn(min = minTouch)) {
+            TextButton(onClick = onManage, enabled = canStartEventAction, modifier = Modifier.heightIn(min = minTouch)) {
                 Text("Add event type")
             }
         }
@@ -113,7 +109,7 @@ internal fun CaptureEvents(
                 activeTypes.forEach { type ->
                     Button(
                         onClick = { viewModel.logEvent(type) },
-                        enabled = enabled,
+                        enabled = canStartEventAction,
                         shape = MaterialTheme.shapes.small,
                         colors = ButtonDefaults.buttonColors(containerColor = colors.key, contentColor = colors.textPrimary),
                         modifier = Modifier
