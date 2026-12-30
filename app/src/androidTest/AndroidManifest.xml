@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <application>
+        <!-- Exported so the instrumentation (which runs in the app-under-test process) can reach
+             the test APK's provider. Test-only authority; never shipped in the app. -->
         <provider
             android:name="com.blkfinch.pulse.test.SnapshotTestDocumentProvider"
             android:authorities="com.blkfinch.pulse.test.snapshot"
-            android:exported="false" />
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
     </application>
 
 </manifest>

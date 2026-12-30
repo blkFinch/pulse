@@ -8,7 +8,6 @@ import com.blkfinch.pulse.data.PulseRepository
 import com.blkfinch.pulse.test.SnapshotTestDocumentProvider
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 import java.time.Clock
@@ -27,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -52,8 +52,7 @@ class SnapshotExporterTest {
     fun close() {
         database.close()
         context.deleteDatabase(databaseName)
-        SnapshotTestDocumentProvider.opened.clear()
-        SnapshotTestDocumentProvider.failOnOpen.clear()
+        SnapshotTestDocumentProvider.reset()
     }
 
     @Test
@@ -62,14 +61,15 @@ class SnapshotExporterTest {
         repository.saveCheckIn(mood = 4, energy = null, libido = 3)
         repository.logEvent(type.id)
 
-        val name = "snapshot-five.zip"
-        SnapshotTestDocumentProvider.documentUri(name).let { uri ->
-            val result = SnapshotExporter(repository, clock).exportTo(context.contentResolver, uri)
-            assertTrue(result is SnapshotExportResult.Success)
-        }
-        assertTrue(SnapshotTestDocumentProvider.opened.contains(name))
+        val uri = SnapshotTestDocumentProvider.documentUri("snapshot-five.zip")
+        val result = SnapshotExporter(repository, clock).exportTo(context.contentResolver, uri)
+        assertTrue(result is SnapshotExportResult.Success)
+        assertTrue(SnapshotTestDocumentProvider.openedForWrite.contains("snapshot-five.zip"))
 
-        val entries = readZip(SnapshotTestDocumentProvider.fileFor(context, name).readBytes())
+        val stream = context.contentResolver.openInputStream(uri)
+        assertNotNull(stream)
+        val bytes = stream!!.use { it.readBytes() }
+        val entries = readZip(bytes)
         assertEquals(
             setOf("manifest.json", "checkins.csv", "events.csv", "event_types.csv", "backup.json"),
             entries.keys,
@@ -80,12 +80,13 @@ class SnapshotExporterTest {
 
     @Test
     fun unusableDestinationReportsFailureAndKeepsRecords() = runBlocking {
-        val name = "unwritable.zip"
-        SnapshotTestDocumentProvider.failOnOpen += name
+        SnapshotTestDocumentProvider.failOnOpen += "unwritable.zip"
         repository.saveCheckIn(mood = 4, energy = null, libido = 3)
 
-        val result = SnapshotExporter(repository, clock)
-            .exportTo(context.contentResolver, SnapshotTestDocumentProvider.documentUri(name))
+        val result = SnapshotExporter(repository, clock).exportTo(
+            context.contentResolver,
+            SnapshotTestDocumentProvider.documentUri("unwritable.zip"),
+        )
         assertTrue(result is SnapshotExportResult.Failure)
         assertEquals(1, repository.observeCheckIns(day).first().size)
     }
