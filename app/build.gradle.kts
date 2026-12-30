@@ -78,4 +78,12 @@ dependencies {
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.room.testing)
+
+    constraints {
+        // room-testing 2.8.5 reads schemas with kotlinx-serialization-json 1.8.1, but
+        // androidx.savedstate pulls kotlinx-serialization-bom 1.7.3. Align both to 1.8.1 so
+        // androidTest consistent resolution does not downgrade serialization-core.
+        implementation(libs.kotlinx.serialization.core)
+        implementation(libs.kotlinx.serialization.json)
+    }
 }
