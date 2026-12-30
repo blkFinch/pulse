@@ -53,6 +53,7 @@ fun CaptureForm(
     onClearRating: (Metric) -> Unit,
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
+    eventContent: @Composable () -> Unit = {},
 ) {
     val colors = PulseTheme.colors
     val dimens = PulseTheme.dimens
@@ -69,7 +70,7 @@ fun CaptureForm(
             RatingRow(
                 metric = metric,
                 selectedScore = state.draft.ratingFor(metric),
-                enabled = !state.isSaving,
+                enabled = state.canEditRatings,
                 onToggle = { score -> onToggleRating(metric, score) },
                 onClear = { onClearRating(metric) },
             )
@@ -136,6 +137,7 @@ fun CaptureForm(
                     .semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
+        eventContent()
     }
 }
 

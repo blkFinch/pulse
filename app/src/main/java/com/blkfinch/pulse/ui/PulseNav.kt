@@ -1,5 +1,6 @@
 package com.blkfinch.pulse.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,8 +18,12 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -35,7 +40,10 @@ import com.blkfinch.pulse.R
 import com.blkfinch.pulse.data.PulseRepository
 import com.blkfinch.pulse.time.PulseClock
 import com.blkfinch.pulse.time.PulseClockEffect
+import com.blkfinch.pulse.ui.capture.CaptureEvents
 import com.blkfinch.pulse.ui.capture.CaptureViewModel
+import com.blkfinch.pulse.ui.events.ManageEventTypesScreen
+import com.blkfinch.pulse.ui.records.DailyRecordsScreen
 import com.blkfinch.pulse.ui.theme.PulseTheme
 import com.blkfinch.pulse.ui.today.TodayScreen
 import com.blkfinch.pulse.ui.today.TodayViewModel
@@ -65,6 +73,27 @@ internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
 
     val todayState by todayViewModel.uiState.collectAsStateWithLifecycle()
     val captureState by captureViewModel.uiState.collectAsStateWithLifecycle()
+    val todayScroll = rememberScrollState()
+    var destination by rememberSaveable { mutableStateOf(TodayDestination.Today) }
+    val backToToday = { destination = TodayDestination.Today }
+    BackHandler(destination != TodayDestination.Today, onBack = backToToday)
+
+    when (destination) {
+        TodayDestination.ManageEventTypes -> {
+            ManageEventTypesScreen(repository, onBack = backToToday)
+            return
+        }
+        TodayDestination.DailyRecords -> {
+            DailyRecordsScreen(
+                repository,
+                todayState.date,
+                onBack = backToToday,
+                onEventMutationSucceeded = captureViewModel::onEventMutationSucceeded,
+            )
+            return
+        }
+        TodayDestination.Today -> Unit
+    }
     val colors = PulseTheme.colors
     val dimens = PulseTheme.dimens
     val type = PulseTheme.type
@@ -74,7 +103,7 @@ internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
             .fillMaxSize()
             .background(colors.menu)
             .safeDrawingPadding()
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(todayScroll),
     ) {
         FlowRow(
             modifier = Modifier
@@ -135,6 +164,21 @@ internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
             onClearRating = captureViewModel::clearRating,
             onSave = captureViewModel::save,
             onDismissSavedFeedback = captureViewModel::dismissSavedFeedback,
+            eventContent = {
+                CaptureEvents(
+                    state = captureState,
+                    viewModel = captureViewModel,
+                    onManage = { destination = TodayDestination.ManageEventTypes },
+                )
+                TextButton(
+                    onClick = { destination = TodayDestination.DailyRecords },
+                    modifier = Modifier
+                        .padding(horizontal = dimens.gutter)
+                        .heightIn(min = dimens.minTouch),
+                ) { Text("Daily records") }
+            },
         )
     }
 }
+
+private enum class TodayDestination { Today, ManageEventTypes, DailyRecords }

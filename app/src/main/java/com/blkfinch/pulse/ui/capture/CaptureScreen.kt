@@ -1,6 +1,7 @@
 package com.blkfinch.pulse.ui.capture
 
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,6 +52,9 @@ fun CaptureScreen(
     onSave: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    closeEnabled: Boolean = true,
+    scrollState: ScrollState = rememberScrollState(),
+    eventContent: @Composable () -> Unit = {},
 ) {
     val colors = PulseTheme.colors
     val dimens = PulseTheme.dimens
@@ -61,7 +65,7 @@ fun CaptureScreen(
             .fillMaxSize()
             .background(colors.menu)
             .safeDrawingPadding()
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(scrollState),
     ) {
         FlowRow(
             modifier = Modifier
@@ -100,6 +104,7 @@ fun CaptureScreen(
                     .clickable(
                         interactionSource = closeInteraction,
                         indication = LocalIndication.current,
+                        enabled = closeEnabled,
                         role = Role.Button,
                         onClick = onClose,
                     )
@@ -109,7 +114,7 @@ fun CaptureScreen(
                 Text(
                     text = stringResource(R.string.close),
                     style = type.secondary,
-                    color = colors.textSecondary,
+                    color = if (closeEnabled) colors.textSecondary else colors.textDisabled,
                 )
             }
         }
@@ -120,6 +125,7 @@ fun CaptureScreen(
             onToggleRating = onToggleRating,
             onClearRating = onClearRating,
             onSave = onSave,
+            eventContent = eventContent,
         )
     }
 }
