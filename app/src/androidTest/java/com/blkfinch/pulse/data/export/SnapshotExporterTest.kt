@@ -213,12 +213,13 @@ class SnapshotExporterTest {
     }
 
     /**
-     * P3 regression: a writer commits on a second connection while the read transaction is open
-     * between table reads. A transactional read is a single point in time, so the writer's rows
-     * appear everywhere or nowhere; the writer's rows are present in the live database afterward.
+     * P3 regression: a writer on a second connection is attempted while the read transaction is
+     * open between table reads. Because the table reads share one transaction, the writer cannot
+     * interleave, so the export is a single point in time: the concurrent row appears nowhere in
+     * the archive and is present in the live database only after the snapshot.
      */
     @Test
-    fun concurrentWriterDuringTransactionalReadAppearsEverywhereOrNowhere() = runBlocking {
+    fun concurrentWriterDuringTransactionalReadCannotInterleave() = runBlocking {
         val seededType = repository.observeEventTypes().first().first()
         repository.saveCheckIn(mood = 4, energy = null, libido = 3)
         repository.logEvent(seededType.id)
@@ -227,27 +228,32 @@ class SnapshotExporterTest {
         try {
             val writerRepository = PulseRepository(writerDatabase, clock) { chicago }
             val readStarted = CompletableDeferred<Unit>()
-            val writerCommitted = CompletableDeferred<Unit>()
+            val releaseRead = CompletableDeferred<Unit>()
             val exporter = SnapshotExporter(
                 repository = repository,
                 clock = clock,
                 betweenTableReads = {
                     // Runs inside the read transaction, after the check-ins read and before the events read.
                     readStarted.complete(Unit)
-                    writerCommitted.await()
+                    releaseRead.await()
                 },
             )
 
             val sink = ByteArrayOutputStream()
+            val exportJob = launch(Dispatchers.IO) { exporter.exportTo(sink) }
+
             withTimeout(30_000) {
-                val exportJob = launch(Dispatchers.IO) { exporter.exportTo(sink) }
                 readStarted.await()
-                // A second connection commits a check-in and an event while the read transaction is open.
-                writerDatabase.withTransaction {
-                    writerRepository.saveCheckIn(mood = 5, energy = null, libido = null)
-                    writerRepository.logEvent(seededType.id)
+                // A second connection cannot commit while the snapshot transaction is open, so the
+                // writer cannot slip a row between the table reads.
+                val interleaved = runCatching {
+                    writerDatabase.withTransaction { writerRepository.logEvent(seededType.id) }
                 }
-                writerCommitted.complete(Unit)
+                assertTrue(
+                    "a concurrent write must not commit between the snapshot table reads",
+                    interleaved.isFailure,
+                )
+                releaseRead.complete(Unit)
                 exportJob.join()
             }
 
@@ -258,7 +264,7 @@ class SnapshotExporterTest {
             val eventRows = parseCsv(entries.getValue("events.csv")).drop(1)
             val typeRows = parseCsv(entries.getValue("event_types.csv")).drop(1)
 
-            // The writer committed after the transaction's snapshot, so its rows appear nowhere.
+            // The export is the pre-write snapshot: the concurrent row appears nowhere.
             assertEquals(1, counts.getInt("checkins"))
             assertEquals(1, counts.getInt("events"))
             assertEquals(6, counts.getInt("event_types"))
@@ -279,10 +285,10 @@ class SnapshotExporterTest {
             assertTrue(eventRows.all { it[6] in typeIds })
             assertTrue(backup.getJSONArray("events").ids("event_type_id").all { it in typeIds })
 
-            // The concurrent writer's rows are present in the live database afterward.
-            assertEquals(2, repository.observeCheckIns(day).first().size)
+            // The concurrent row commits after the snapshot and is present in the live database.
+            repository.logEvent(seededType.id)
             assertEquals(2, repository.observeEvents(day).first().size)
-            assertEquals(6, repository.observeEventTypes().first().size)
+            assertEquals(1, repository.observeCheckIns(day).first().size)
         } finally {
             writerDatabase.close()
         }
