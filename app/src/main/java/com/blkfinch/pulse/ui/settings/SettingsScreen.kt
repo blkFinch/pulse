@@ -69,7 +69,8 @@ internal fun SettingsScreen(exporter: SnapshotExporter, onBack: () -> Unit) {
         }
     }
 
-    BackHandler { onBack() }
+    // System Back must match the visible Back control, which is disabled while exporting.
+    BackHandler(enabled = !exporting) { onBack() }
 
     Column(
         modifier = Modifier

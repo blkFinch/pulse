@@ -35,14 +35,26 @@ class PulseRepository internal constructor(
      *
      * All rows are read inside a single Room transaction so the exported archive is a consistent
      * point in time: a concurrent write either lands fully before or fully after this snapshot.
+     *
+     * [onBetweenReads] is a test seam invoked inside the transaction between the check-ins read and
+     * the events read. It is null in production and never changes the transaction's isolation; it
+     * lets a test prove the individual table reads share one transaction.
      */
-    suspend fun snapshot(exportedAt: Instant = clock.instant()): SnapshotV1 = database.withTransaction {
+    suspend fun snapshot(
+        exportedAt: Instant = clock.instant(),
+        onBetweenReads: (suspend () -> Unit)? = null,
+    ): SnapshotV1 = database.withTransaction {
+        val checkIns = dao.allCheckIns()
+        onBetweenReads?.invoke()
+        val events = dao.allEvents()
+        val eventTypes = dao.allEventTypes()
+        val settings = dao.settings().toReminderSettings()
         SnapshotV1(
             exportedAtUtc = exportedAt.truncatedTo(ChronoUnit.MILLIS),
-            checkIns = dao.allCheckIns(),
-            events = dao.allEvents(),
-            eventTypes = dao.allEventTypes(),
-            settings = dao.settings().toReminderSettings(),
+            checkIns = checkIns,
+            events = events,
+            eventTypes = eventTypes,
+            settings = settings,
         )
     }
 

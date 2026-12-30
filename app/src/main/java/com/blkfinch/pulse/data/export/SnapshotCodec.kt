@@ -50,16 +50,21 @@ internal object SnapshotCodec {
     private val localTimeFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
     private val clockTimeFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
-    /** Writes the five members to [output] and closes it. Callers report success only after it returns. */
+    /**
+     * Writes the five members to [output]. Does not close [output]: the caller owns the stream and
+     * reports success only after it has flushed and closed it. [ZipOutputStream.finish] writes the
+     * central directory, so the archive is complete once this returns.
+     */
     fun writeArchive(snapshot: SnapshotV1, output: OutputStream) {
-        ZipOutputStream(BufferedOutputStream(output)).use { zip ->
-            zip.entry(MANIFEST_NAME, manifestJson(snapshot))
-            zip.entry(CHECKINS_NAME, checkInsCsv(snapshot))
-            zip.entry(EVENTS_NAME, eventsCsv(snapshot))
-            zip.entry(EVENT_TYPES_NAME, eventTypesCsv(snapshot))
-            zip.entry(BACKUP_NAME, backupJson(snapshot))
-            zip.finish()
-        }
+        val buffered = BufferedOutputStream(output)
+        val zip = ZipOutputStream(buffered)
+        zip.entry(MANIFEST_NAME, manifestJson(snapshot))
+        zip.entry(CHECKINS_NAME, checkInsCsv(snapshot))
+        zip.entry(EVENTS_NAME, eventsCsv(snapshot))
+        zip.entry(EVENT_TYPES_NAME, eventTypesCsv(snapshot))
+        zip.entry(BACKUP_NAME, backupJson(snapshot))
+        zip.finish()
+        buffered.flush()
     }
 
     fun manifestJson(snapshot: SnapshotV1): String = render(
