@@ -23,7 +23,7 @@ Follow the [Milestone 1 implementation steps](plans/01-working-capture.md). Merg
 | Milestone | Pull requests | Exit evidence |
 | --- | --- | --- |
 | [1 · Working capture](plans/01-working-capture.md) | 1.1 shell → 1.2 storage → 1.3 capture → [1.3.1 visual refinement](plans/01-working-capture.md#131-today-and-capture-visual-refinement) → 1.4 events and edits → 1.5 export → 1.6 signed upgrade | Installable APK, durable synthetic records and independently readable export |
-| 2 · Pixel tracker | 2.1 aggregation → 2.2 Year → 2.3 Inspect | Both grids open the same records and agree on totals |
+| 2 · Pixel tracker | 2.1 aggregation (complete) → [1.7 Configurable metrics](plans/01-7-configurable-metrics.md) → 2.2 Year → 2.3 Inspect | Both grids open the same records and agree on totals |
 | 3 · Rhythm and reminders | 3.1 Rhythm → [3.1.1 Today preview](#311-today-rhythm-preview) → 3.2 reminders | Raw bucket counts and timed notification capture on S24 |
 | 4 · Personal release | 4.1 restore → 4.2 release checks | Atomic replacement, offline use and a week on device |
 
@@ -68,6 +68,8 @@ In `YearSummaryTest.kt`, reuse the M1.3 fixture. Expect an annual Mood mean of 3
 
 ### 2.2 Year
 
+Depend on 1.7. Resolve selector, legend and accessible cell text by slot ID. Test Pain after a rename with identical pixel categories and counts.
+
 Feed M2.1 summaries into `ui/year/{YearScreen,YearViewModel}.kt` and expose Year in `ui/PulseNav.kt`. Show included days and annual mean to one decimal for metrics, distinct days and exact occurrences for events.
 
 Implement year navigation, Metrics/Events mode, metric or active/archived type selector, Months/Compact layout, legend and totals. Preserve year and selection across layout switches. Months is 12 rows by up to 31 days with impossible dates absent. Compact is Jan 1 onward in 14 columns with 365/366 days. Missing is slashed gray, future is dark recess, invalid is absent. Provide full-size date navigation and Open day action.
@@ -75,6 +77,8 @@ Implement year navigation, Metrics/Events mode, metric or active/archived type s
 Switch from Mood to missing Libido and verify the mean, count and pixel state all change. Add `YearViewModelTest.kt` and device test `YearScreenTest.kt` for selection, exact totals, leap day, missing/future/invalid/rating-1 distinction, and accessible date/value labels.
 
 ### 2.3 Inspect
+
+Show current names and descriptors in summaries, samples, editing and semantics. Test a historical Pain rating and a missing rating.
 
 Add `ui/inspect/{InspectScreen,InspectViewModel}.kt` and wire `ui/PulseNav.kt` to pass the M2.2 date and optional type ID. Reuse M1.4 editing and deletion.
 
@@ -87,6 +91,8 @@ In device test `YearInspectTest.kt`, log LBRP twice on a day with several check-
 ## Milestone 3 — Rhythm and reminders
 
 ### 3.1 Rhythm
+
+Use current definitions for series labels, readings and accessibility, including the Today preview. Test a renamed series retains its shape, counts and bucket values.
 
 After M2.3, add `domain/RhythmSummary.kt` and `ui/rhythm/{RhythmScreen,RhythmViewModel,RhythmPlot}.kt`. Connect the recorded-date query to `ui/PulseNav.kt` through Rhythm’s ViewModel.
 
@@ -130,6 +136,8 @@ Device test `ReminderEntryTest.kt` covers denial, dismissal and the actual notif
 ## Milestone 4 — Restore and release
 
 ### 4.1 Restore
+
+Apply the [1.7 snapshot contract](plans/01-7-configurable-metrics.md). Device-test v1 over custom slots, repeated v2 restore, invalid definitions and rollback after an injected failure, comparing definitions and records together.
 
 Extend M1.5’s `ui/settings/SettingsScreen.kt` with `ui/settings/RestoreFlow.kt` and add `data/export/{SnapshotValidator,SnapshotRestorer}.kt`. Accept standalone JSON or the single `backup.json` member of the exported ZIP.
 

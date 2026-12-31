@@ -76,7 +76,7 @@ Keep the brutalist pixel-tracker aesthetic, drawing on the simplicity of pixel j
 
 CAPTURE is the primary screen. Keep it compact. Open it manually on Today at any time or from a local notification. After a successful manual save, clear the draft and refresh Today. After a successful notification save, return immediately to the previous activity.
 
-- Three compact five-point rating controls: MOOD, ENERGY, LIBIDO.
+- Three compact five-point rating controls in stable slot order, labeled with their current names.
 - Provide one Save button with clear feedback. Disable it whenever no metric is selected.
 - Build the button grid from active event types in the user's chosen order. Each tap logs an event immediately, even when Save is disabled, and leaves unsaved ratings untouched.
 - Keep event type management outside the one-tap capture path.
@@ -96,6 +96,12 @@ Collect three independent subjective ratings on a 1–5 ordinal scale.
 The scales describe the user's present experience, not their worth, health status, or whether a rating is desirable. Libido intensity in particular is not scored as good or bad.
 
 Start with all controls unselected. The user can skip any metric by leaving it unselected. Store skipped ratings as null, never as zero or a default score.
+
+### Configurable metrics
+
+The table above defines the three factory scales. Settings → Metrics lets the user change each name and all five descriptors or reset one complete slot. Names must be unique across slots after trimming, NFC normalization and locale-independent lowercase comparison. Limit names to 16 Unicode code points and descriptors to 32 after trimming and normalization. Require nonblank single-line labels.
+
+Before saving or resetting a changed definition for a slot with any recorded rating, warn that past records will display the new labels and require confirmation. Cancellation preserves the definition. Preserve every observation field, slot ID, palette and score position. Store one current definition per slot across restarts and signed updates. All screens and accessibility descriptions use these definitions, including historical views. Keep configuration outside quick capture and support enlarged text and TalkBack.
 
 ### Event types
 
@@ -271,11 +277,14 @@ Let the user save a single ZIP through the Android file picker. Generate every f
 | `checkins.csv` | One row per check-in, including skipped ratings and all time fields |
 | `events.csv` | One row per occurrence, including the event type ID and original metadata JSON |
 | `event_types.csv` | All default and custom types with IDs, labels, display order, and archive status |
-| `backup.json` | Versioned, restorable copy of all records, event types, and user settings, including reminder preferences |
+| `metric_definitions.csv` (v2) | One row per stable check-in column with current name and five ordered descriptors |
+| `backup.json` | Current metric definitions (v2) and versioned, restorable copy of all records, event types, and user settings, including reminder preferences |
 
 Export every stored field of the three tables, including UUIDs, creation and update times, UTC observation times, local dates and times, zone IDs, and offsets where applicable. Preserve raw values at their original precision. Derived summaries can be recomputed.
 
 Document the format alongside the app with synthetic examples. Use UTF-8 CSV with a header row, standard quoting for commas, quotes and line breaks, and empty fields for nulls. Use ISO 8601 dates and times, `Z` for UTC instants, and signed minutes for offsets. Document column meanings, rating scales, and the join from `events.event_type_id` to `event_types.id`.
+
+For v1 restores, replace destination definitions with the original defaults. Require a complete valid definition set in v2 and replace it in the same transaction as observations.
 
 Restore the full snapshot from `backup.json`. Validate the format version, IDs, references, and values, then ask the user to explicitly confirm replacement of all local records, event types, and settings. Apply the replacement atomically. Any failure or cancellation leaves local data unchanged. Repeated restores must not duplicate records or default types. Defer merging snapshots to a later release.
 
