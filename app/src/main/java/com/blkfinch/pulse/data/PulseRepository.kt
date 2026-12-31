@@ -1,6 +1,10 @@
 package com.blkfinch.pulse.data
 
 import androidx.room.withTransaction
+import com.blkfinch.pulse.domain.DefaultMetricCatalog
+import com.blkfinch.pulse.domain.Metric
+import com.blkfinch.pulse.domain.MetricDefinition
+import com.blkfinch.pulse.domain.MetricDefinitionValidator
 import com.blkfinch.pulse.domain.ObservationTime
 import com.blkfinch.pulse.data.export.SnapshotV1
 import java.time.Clock
@@ -42,6 +46,99 @@ class PulseRepository internal constructor(
     fun observeEventTypes() = dao.observeEventTypes()
 
     fun observeReminderSettings() = dao.observeSettings().map(SettingsEntity::toReminderSettings)
+
+    /** Ordered flow of the complete current definitions for mood, energy and libido. */
+    fun observeMetricDefinitions(): Flow<List<MetricDefinition>> =
+        dao.observeMetricDefinitions().map(::orderedDefinitions)
+
+    /**
+     * Updates one slot inside a single transaction.
+     *
+     * Validation, uniqueness, stale-editor detection and the observation check all run against
+     * the committed state. A change to a slot with any recorded rating returns
+     * [MetricDefinitionUpdateResult.ConfirmationRequired] without writing until the caller
+     * supplies the exact [MetricDefinitionConfirmation] that was reviewed.
+     */
+    suspend fun updateMetricDefinition(
+        metric: Metric,
+        expectedCurrent: MetricDefinition,
+        name: String,
+        descriptors: List<String>,
+        confirmation: MetricDefinitionConfirmation? = null,
+    ): MetricDefinitionUpdateResult = database.withTransaction {
+        val proposed = MetricDefinitionValidator.validate(metric, name, descriptors)
+        val current = currentDefinition(metric)
+        if (proposed == current) {
+            return@withTransaction MetricDefinitionUpdateResult.Unchanged(current)
+        }
+        if (expectedCurrent != current) {
+            throw MetricDefinitionUpdateException.Stale(current)
+        }
+        val conflict = orderedDefinitions(dao.metricDefinitions())
+            .firstOrNull { it.metric != metric && it.nameKey == proposed.nameKey }
+        if (conflict != null) {
+            throw MetricDefinitionUpdateException.DuplicateName(conflict.metric)
+        }
+        val reviewed = MetricDefinitionConfirmation(metric, current, proposed)
+        if (confirmation != null && confirmation != reviewed) {
+            throw MetricDefinitionUpdateException.StaleConfirmation()
+        }
+        if (hasObservation(metric) && confirmation == null) {
+            return@withTransaction MetricDefinitionUpdateResult.ConfirmationRequired(reviewed)
+        }
+        val updated = dao.updateMetricDefinition(
+            metricId = metric.wireKey,
+            displayName = proposed.name,
+            nameKey = proposed.nameKey,
+            score1 = proposed.descriptors[0],
+            score2 = proposed.descriptors[1],
+            score3 = proposed.descriptors[2],
+            score4 = proposed.descriptors[3],
+            score5 = proposed.descriptors[4],
+        )
+        check(updated == 1) { "Metric definition '${metric.wireKey}' is missing." }
+        MetricDefinitionUpdateResult.Updated(proposed)
+    }
+
+    /** Resets one slot to its immutable factory catalog entry through the same update path. */
+    suspend fun resetMetricDefinition(
+        metric: Metric,
+        expectedCurrent: MetricDefinition,
+        confirmation: MetricDefinitionConfirmation? = null,
+    ): MetricDefinitionUpdateResult {
+        val default = DefaultMetricCatalog.forMetric(metric)
+        return updateMetricDefinition(
+            metric = metric,
+            expectedCurrent = expectedCurrent,
+            name = default.name,
+            descriptors = default.descriptors,
+            confirmation = confirmation,
+        )
+    }
+
+    private suspend fun currentDefinition(metric: Metric): MetricDefinition {
+        val row = requireNotNull(dao.metricDefinition(metric.wireKey)) {
+            "Metric definition '${metric.wireKey}' is missing."
+        }
+        return row.toDefinition(metric)
+    }
+
+    private fun orderedDefinitions(rows: List<MetricDefinitionEntity>): List<MetricDefinition> {
+        val byMetric = rows.associate { row ->
+            val metric = Metric.fromWireKey(row.metricId)
+                ?: error("Unknown metric slot '${row.metricId}'.")
+            metric to row.toDefinition(metric)
+        }
+        return Metric.entries.map { metric ->
+            requireNotNull(byMetric[metric]) { "Metric definition '${metric.wireKey}' is missing." }
+        }
+    }
+
+    private suspend fun hasObservation(metric: Metric): Boolean = when (metric) {
+        Metric.MOOD -> dao.hasMoodObservation()
+        Metric.ENERGY -> dao.hasEnergyObservation()
+        Metric.LIBIDO -> dao.hasLibidoObservation()
+    }
 
     /**
      * One transactional read of every record, event type and setting.
@@ -260,4 +357,33 @@ class PulseRepository internal constructor(
 open class EventTypeNameException private constructor(message: String) : IllegalArgumentException(message) {
     class Blank : EventTypeNameException("Enter an event type name.")
     class Duplicate : EventTypeNameException("An active event type already uses that name.")
+}
+
+data class MetricDefinitionConfirmation(
+    val metric: Metric,
+    val current: MetricDefinition,
+    val proposed: MetricDefinition,
+)
+
+sealed interface MetricDefinitionUpdateResult {
+    data class Updated(val definition: MetricDefinition) : MetricDefinitionUpdateResult
+    data class Unchanged(val definition: MetricDefinition) : MetricDefinitionUpdateResult
+    data class ConfirmationRequired(
+        val confirmation: MetricDefinitionConfirmation,
+    ) : MetricDefinitionUpdateResult {
+        val metric: Metric get() = confirmation.metric
+        val current: MetricDefinition get() = confirmation.current
+        val proposed: MetricDefinition get() = confirmation.proposed
+    }
+}
+
+open class MetricDefinitionUpdateException private constructor(message: String) : IllegalArgumentException(message) {
+    class DuplicateName(val conflictingMetric: Metric) :
+        MetricDefinitionUpdateException("Another metric slot already uses that name.")
+
+    class Stale(val current: MetricDefinition) :
+        MetricDefinitionUpdateException("The metric definition changed. Reload before saving.")
+
+    class StaleConfirmation :
+        MetricDefinitionUpdateException("The confirmation does not match the reviewed definition.")
 }
