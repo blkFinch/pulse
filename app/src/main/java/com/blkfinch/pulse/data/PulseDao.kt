@@ -15,6 +15,18 @@ internal interface PulseDao {
     @Query("SELECT * FROM events WHERE local_date = :day ORDER BY observed_at_utc, id")
     fun observeEvents(day: LocalDate): Flow<List<EventEntity>>
 
+    @Query(
+        "SELECT * FROM checkins WHERE local_date BETWEEN :start AND :end " +
+            "ORDER BY local_date, observed_at_utc, id",
+    )
+    fun observeCheckInsInRange(start: LocalDate, end: LocalDate): Flow<List<CheckInEntity>>
+
+    @Query(
+        "SELECT * FROM events WHERE local_date BETWEEN :start AND :end " +
+            "ORDER BY local_date, observed_at_utc, id",
+    )
+    fun observeEventsInRange(start: LocalDate, end: LocalDate): Flow<List<EventEntity>>
+
     @Query("SELECT * FROM event_types ORDER BY sort_order, id")
     fun observeEventTypes(): Flow<List<EventTypeEntity>>
 
