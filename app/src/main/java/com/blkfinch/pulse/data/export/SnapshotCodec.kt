@@ -4,6 +4,7 @@ import com.blkfinch.pulse.data.CheckInEntity
 import com.blkfinch.pulse.data.EventEntity
 import com.blkfinch.pulse.data.EventTypeEntity
 import com.blkfinch.pulse.data.ReminderSettings
+import com.blkfinch.pulse.domain.MetricDefinition
 import java.io.BufferedOutputStream
 import java.io.OutputStream
 import java.time.Instant
@@ -14,7 +15,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /**
- * Serializes a [SnapshotV1] into the five archive members.
+ * Serializes a [SnapshotV2] into the six archive members.
  *
  * Deliberately dependency-free: the export format is a public interface and must not depend
  * on any JSON or CSV library. CSV follows RFC 4180 (UTF-8, quoting for commas, quotes and new
@@ -26,10 +27,18 @@ internal object SnapshotCodec {
     const val CHECKINS_NAME = "checkins.csv"
     const val EVENTS_NAME = "events.csv"
     const val EVENT_TYPES_NAME = "event_types.csv"
+    const val METRIC_DEFINITIONS_NAME = "metric_definitions.csv"
     const val BACKUP_NAME = "backup.json"
 
     /** Archive members in write order. */
-    val archiveEntries = listOf(MANIFEST_NAME, CHECKINS_NAME, EVENTS_NAME, EVENT_TYPES_NAME, BACKUP_NAME)
+    val archiveEntries = listOf(
+        MANIFEST_NAME,
+        CHECKINS_NAME,
+        EVENTS_NAME,
+        EVENT_TYPES_NAME,
+        METRIC_DEFINITIONS_NAME,
+        BACKUP_NAME,
+    )
 
     val checkInColumns = listOf(
         "id", "observed_at_utc", "local_date", "local_time", "timezone_id", "utc_offset_minutes",
@@ -42,6 +51,9 @@ internal object SnapshotCodec {
     val eventTypeColumns = listOf(
         "id", "display_name", "sort_order", "archived", "created_at_utc", "updated_at_utc",
     )
+    val metricDefinitionColumns = listOf(
+        "metric_id", "name", "score_1", "score_2", "score_3", "score_4", "score_5",
+    )
 
     private const val ROW_SEPARATOR = "\r\n"
 
@@ -51,23 +63,24 @@ internal object SnapshotCodec {
     private val clockTimeFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
     /**
-     * Writes the five members to [output]. Does not close [output]: the caller owns the stream and
+     * Writes the six members to [output]. Does not close [output]: the caller owns the stream and
      * reports success only after it has flushed and closed it. [ZipOutputStream.finish] writes the
      * central directory, so the archive is complete once this returns.
      */
-    fun writeArchive(snapshot: SnapshotV1, output: OutputStream) {
+    fun writeArchive(snapshot: SnapshotV2, output: OutputStream) {
         val buffered = BufferedOutputStream(output)
         val zip = ZipOutputStream(buffered)
         zip.entry(MANIFEST_NAME, manifestJson(snapshot))
         zip.entry(CHECKINS_NAME, checkInsCsv(snapshot))
         zip.entry(EVENTS_NAME, eventsCsv(snapshot))
         zip.entry(EVENT_TYPES_NAME, eventTypesCsv(snapshot))
+        zip.entry(METRIC_DEFINITIONS_NAME, metricDefinitionsCsv(snapshot))
         zip.entry(BACKUP_NAME, backupJson(snapshot))
         zip.finish()
         buffered.flush()
     }
 
-    fun manifestJson(snapshot: SnapshotV1): String = render(
+    fun manifestJson(snapshot: SnapshotV2): String = render(
         JsonObject(
             listOf(
                 "format_version" to JsonInt(SNAPSHOT_FORMAT_VERSION),
@@ -78,29 +91,34 @@ internal object SnapshotCodec {
                         "checkins" to JsonInt(snapshot.rowCounts.checkins),
                         "events" to JsonInt(snapshot.rowCounts.events),
                         "event_types" to JsonInt(snapshot.rowCounts.eventTypes),
+                        "metric_definitions" to JsonInt(snapshot.rowCounts.metricDefinitions),
                     ),
                 ),
             ),
         ),
     )
 
-    fun backupJson(snapshot: SnapshotV1): String = render(
+    fun backupJson(snapshot: SnapshotV2): String = render(
         JsonObject(
             listOf(
                 "format_version" to JsonInt(SNAPSHOT_FORMAT_VERSION),
                 "checkins" to JsonArray(snapshot.checkIns.map(::checkInJson)),
                 "events" to JsonArray(snapshot.events.map(::eventJson)),
                 "event_types" to JsonArray(snapshot.eventTypes.map(::eventTypeJson)),
+                "metric_definitions" to JsonArray(snapshot.metricDefinitions.map(::metricDefinitionJson)),
                 "settings" to settingsJson(snapshot.settings),
             ),
         ),
     )
 
-    fun checkInsCsv(snapshot: SnapshotV1): String = csv(checkInColumns, snapshot.checkIns.map(::checkInRow))
+    fun checkInsCsv(snapshot: SnapshotV2): String = csv(checkInColumns, snapshot.checkIns.map(::checkInRow))
 
-    fun eventsCsv(snapshot: SnapshotV1): String = csv(eventColumns, snapshot.events.map(::eventRow))
+    fun eventsCsv(snapshot: SnapshotV2): String = csv(eventColumns, snapshot.events.map(::eventRow))
 
-    fun eventTypesCsv(snapshot: SnapshotV1): String = csv(eventTypeColumns, snapshot.eventTypes.map(::eventTypeRow))
+    fun eventTypesCsv(snapshot: SnapshotV2): String = csv(eventTypeColumns, snapshot.eventTypes.map(::eventTypeRow))
+
+    fun metricDefinitionsCsv(snapshot: SnapshotV2): String =
+        csv(metricDefinitionColumns, snapshot.metricDefinitions.map(::metricDefinitionRow))
 
     private fun checkInRow(row: CheckInEntity): List<String?> = listOf(
         row.id,
@@ -138,6 +156,16 @@ internal object SnapshotCodec {
         instantText(row.updatedAt),
     )
 
+    private fun metricDefinitionRow(row: MetricDefinition): List<String?> = listOf(
+        row.metric.wireKey,
+        row.name,
+        row.descriptors[0],
+        row.descriptors[1],
+        row.descriptors[2],
+        row.descriptors[3],
+        row.descriptors[4],
+    )
+
     private fun checkInJson(row: CheckInEntity): JsonNode = JsonObject(
         checkInColumns.zip(checkInRow(row)).map { (key, value) -> key to jsonScalar(key, value) },
     )
@@ -154,6 +182,14 @@ internal object SnapshotCodec {
                 else -> jsonScalar(key, value)
             }
         },
+    )
+
+    private fun metricDefinitionJson(row: MetricDefinition): JsonNode = JsonObject(
+        listOf(
+            "metric_id" to JsonString(row.metric.wireKey),
+            "name" to JsonString(row.name),
+            "descriptors" to JsonArray(row.descriptors.map { JsonString(it) }),
+        ),
     )
 
     private fun jsonScalar(key: String, value: String?): JsonNode = when {

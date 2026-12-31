@@ -5,6 +5,9 @@ import com.blkfinch.pulse.data.EventEntity
 import com.blkfinch.pulse.data.EventTypeEntity
 import com.blkfinch.pulse.data.RecordedObservation
 import com.blkfinch.pulse.data.ReminderSettings
+import com.blkfinch.pulse.domain.DefaultMetricCatalog
+import com.blkfinch.pulse.domain.Metric
+import com.blkfinch.pulse.domain.MetricDefinition
 import com.blkfinch.pulse.domain.ObservationTime
 import java.time.Instant
 import java.time.ZoneId
@@ -31,6 +34,14 @@ class CsvExportTest {
 
         val typeRows = parseCsv(SnapshotCodec.eventTypesCsv(snapshot(emptyList(), emptyList(), emptyList())))
         assertEquals(SnapshotCodec.eventTypeColumns, typeRows.first())
+
+        val definitionRows =
+            parseCsv(SnapshotCodec.metricDefinitionsCsv(snapshot(emptyList(), emptyList(), emptyList())))
+        assertEquals(SnapshotCodec.metricDefinitionColumns, definitionRows.first())
+        assertEquals(
+            listOf("metric_id", "name", "score_1", "score_2", "score_3", "score_4", "score_5"),
+            definitionRows.first(),
+        )
     }
 
     @Test
@@ -51,6 +62,34 @@ class CsvExportTest {
         assertEquals("1", value("mood"))
         assertEquals("", value("energy"))
         assertEquals("4", value("libido"))
+    }
+
+    @Test
+    fun metricDefinitionQuotingPreservesUnicodeCommasAndQuotes() {
+        val pain = MetricDefinition(
+            metric = Metric.LIBIDO,
+            name = "Pain, \"peak\"",
+            descriptors = listOf(
+                "None",
+                "Mild, \"soft\"",
+                "Moderate",
+                "S\u00e9v\u00e8re \u2713",
+                "\u00c9xtr\u00eame",
+            ),
+        )
+        val definitions = DefaultMetricCatalog.definitions.map { definition ->
+            if (definition.metric == Metric.LIBIDO) pain else definition
+        }
+        val rows = parseCsv(SnapshotCodec.metricDefinitionsCsv(snapshot(emptyList(), emptyList(), emptyList(), definitions)))
+        val header = rows.first()
+        val byId = rows.drop(1).associateBy { it[header.indexOf("metric_id")] }
+
+        assertEquals(listOf("mood", "energy", "libido"), rows.drop(1).map { it[0] })
+        val painRow = byId.getValue("libido")
+        assertEquals("Pain, \"peak\"", painRow[header.indexOf("name")])
+        assertEquals("Mild, \"soft\"", painRow[header.indexOf("score_2")])
+        assertEquals("S\u00e9v\u00e8re \u2713", painRow[header.indexOf("score_4")])
+        assertEquals("\u00c9xtr\u00eame", painRow[header.indexOf("score_5")])
     }
 
     @Test
@@ -120,11 +159,13 @@ class CsvExportTest {
         checkIns: List<CheckInEntity>,
         events: List<EventEntity>,
         types: List<EventTypeEntity>,
-    ) = SnapshotV1(
+        metricDefinitions: List<MetricDefinition> = DefaultMetricCatalog.definitions,
+    ) = SnapshotV2(
         exportedAtUtc = Instant.parse("2026-03-12T00:00:00.000Z"),
         checkIns = checkIns,
         events = events,
         eventTypes = types,
+        metricDefinitions = metricDefinitions,
         settings = ReminderSettings(),
     )
 
