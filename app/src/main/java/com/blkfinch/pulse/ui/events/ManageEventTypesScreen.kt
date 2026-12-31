@@ -136,7 +136,11 @@ private fun EventTypeRow(
 ) {
     val minTouch = PulseTheme.dimens.minTouch
     Column(Modifier.fillMaxWidth().testTag("event-type-${eventType.id}")) {
-        Text(eventType.displayName, style = PulseTheme.type.event)
+        Text(
+            eventType.displayName,
+            style = PulseTheme.type.event,
+            color = PulseTheme.colors.textPrimary
+        )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(
                 onClick = { model.openNameEditor(eventType) },
