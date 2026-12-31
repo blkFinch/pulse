@@ -33,6 +33,9 @@ internal interface PulseDao {
     @Query("SELECT * FROM settings WHERE id = ${SettingsEntity.ID}")
     fun observeSettings(): Flow<SettingsEntity>
 
+    @Query("SELECT * FROM metric_definitions")
+    fun observeMetricDefinitions(): Flow<List<MetricDefinitionEntity>>
+
     @Query("SELECT * FROM checkins WHERE id = :id")
     suspend fun checkIn(id: String): CheckInEntity?
 
@@ -63,6 +66,21 @@ internal interface PulseDao {
     @Query("SELECT * FROM settings WHERE id = ${SettingsEntity.ID}")
     suspend fun settings(): SettingsEntity
 
+    @Query("SELECT * FROM metric_definitions")
+    suspend fun metricDefinitions(): List<MetricDefinitionEntity>
+
+    @Query("SELECT * FROM metric_definitions WHERE metric_id = :metricId")
+    suspend fun metricDefinition(metricId: String): MetricDefinitionEntity?
+
+    @Query("SELECT EXISTS(SELECT 1 FROM checkins WHERE mood IS NOT NULL)")
+    suspend fun hasMoodObservation(): Boolean
+
+    @Query("SELECT EXISTS(SELECT 1 FROM checkins WHERE energy IS NOT NULL)")
+    suspend fun hasEnergyObservation(): Boolean
+
+    @Query("SELECT EXISTS(SELECT 1 FROM checkins WHERE libido IS NOT NULL)")
+    suspend fun hasLibidoObservation(): Boolean
+
     @Insert
     suspend fun insertEventType(eventType: EventTypeEntity)
 
@@ -89,4 +107,20 @@ internal interface PulseDao {
 
     @Update
     suspend fun updateSettings(settings: SettingsEntity): Int
+
+    @Query(
+        "UPDATE metric_definitions SET display_name = :displayName, name_key = :nameKey, " +
+            "score_1 = :score1, score_2 = :score2, score_3 = :score3, score_4 = :score4, " +
+            "score_5 = :score5 WHERE metric_id = :metricId",
+    )
+    suspend fun updateMetricDefinition(
+        metricId: String,
+        displayName: String,
+        nameKey: String,
+        score1: String,
+        score2: String,
+        score3: String,
+        score4: String,
+        score5: String,
+    ): Int
 }

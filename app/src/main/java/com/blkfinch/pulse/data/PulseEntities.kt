@@ -8,6 +8,8 @@ import androidx.room.Ignore
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.TypeConverter
+import com.blkfinch.pulse.domain.Metric
+import com.blkfinch.pulse.domain.MetricDefinition
 import com.blkfinch.pulse.domain.ObservationTime
 import java.time.DayOfWeek
 import java.time.Instant
@@ -49,6 +51,28 @@ data class CheckInEntity(
     @ColumnInfo(name = "created_at_utc") val createdAt: Instant,
     @ColumnInfo(name = "updated_at_utc") val updatedAt: Instant,
 )
+
+@Entity(
+    tableName = "metric_definitions",
+    indices = [Index(value = ["name_key"], unique = true)],
+)
+internal data class MetricDefinitionEntity(
+    @PrimaryKey @ColumnInfo(name = "metric_id") val metricId: String,
+    @ColumnInfo(name = "display_name") val displayName: String,
+    @ColumnInfo(name = "name_key") val nameKey: String,
+    @ColumnInfo(name = "score_1") val score1: String,
+    @ColumnInfo(name = "score_2") val score2: String,
+    @ColumnInfo(name = "score_3") val score3: String,
+    @ColumnInfo(name = "score_4") val score4: String,
+    @ColumnInfo(name = "score_5") val score5: String,
+)
+
+internal fun MetricDefinitionEntity.toDefinition(metric: Metric): MetricDefinition =
+    MetricDefinition(
+        metric = metric,
+        name = displayName,
+        descriptors = listOf(score1, score2, score3, score4, score5),
+    )
 
 @Entity(tableName = "event_types", indices = [Index(value = ["active_name_key"], unique = true)])
 data class EventTypeEntity(

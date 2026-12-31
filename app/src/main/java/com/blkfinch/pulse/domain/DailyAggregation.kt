@@ -3,17 +3,18 @@ package com.blkfinch.pulse.domain
 import com.blkfinch.pulse.data.CheckInEntity
 import java.time.LocalDate
 
-enum class Metric(
-    val label: String,
-    val descriptors: List<String>,
-) {
-    MOOD("Mood", listOf("Very low", "Low", "Neutral", "Good", "Excellent")),
-    ENERGY("Energy", listOf("Exhausted", "Low", "Moderate", "High", "Very high")),
-    LIBIDO("Libido", listOf("Absent", "Low", "Moderate", "High", "Very high"));
+enum class Metric(val wireKey: String) {
+    MOOD("mood"),
+    ENERGY("energy"),
+    LIBIDO("libido");
 
-    fun descriptorFor(score: Int): String {
-        require(score in 1..5) { "Rating must be between 1 and 5." }
-        return descriptors[score - 1]
+    // Transitional presentation accessors delegate to the immutable factory catalog.
+    val label: String get() = DefaultMetricCatalog.forMetric(this).name
+    val descriptors: List<String> get() = DefaultMetricCatalog.forMetric(this).descriptors
+    fun descriptorFor(score: Int): String = DefaultMetricCatalog.forMetric(this).descriptorFor(score)
+
+    companion object {
+        fun fromWireKey(wireKey: String): Metric? = entries.firstOrNull { it.wireKey == wireKey }
     }
 }
 
