@@ -11,6 +11,7 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 import java.util.UUID
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 class PulseRepository internal constructor(
@@ -25,6 +26,18 @@ class PulseRepository internal constructor(
     fun observeCheckIns(day: LocalDate) = dao.observeCheckIns(day)
 
     fun observeEvents(day: LocalDate) = dao.observeEvents(day)
+
+    /** Observable check-ins whose recorded local date falls within [start]..[end], inclusive. */
+    fun observeCheckInsInRange(start: LocalDate, end: LocalDate): Flow<List<CheckInEntity>> {
+        require(!start.isAfter(end)) { "Range start must not be after range end." }
+        return dao.observeCheckInsInRange(start, end)
+    }
+
+    /** Observable events whose recorded local date falls within [start]..[end], inclusive. */
+    fun observeEventsInRange(start: LocalDate, end: LocalDate): Flow<List<EventEntity>> {
+        require(!start.isAfter(end)) { "Range start must not be after range end." }
+        return dao.observeEventsInRange(start, end)
+    }
 
     fun observeEventTypes() = dao.observeEventTypes()
 
