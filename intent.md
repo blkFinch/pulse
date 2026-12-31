@@ -46,7 +46,7 @@ Allow the user to open capture manually at any time. Individual metrics may be s
 
 ## Metrics
 
-Collect three independent subjective ratings on a 1–5 ordinal scale.
+Collect three independent subjective ratings on a 1–5 ordinal scale. Mood, Energy and Libido are the defaults. Users can rename any slot and describe its five scores in Settings. History follows the current definition of each slot.
 
 | Score | Mood | Energy | Libido |
 |---:|---|---|---|
