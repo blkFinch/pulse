@@ -1,6 +1,8 @@
 package com.blkfinch.pulse.data.export
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabaseLockedException
+import android.database.sqlite.SQLiteException
 import android.os.Handler
 import android.os.Looper
 import androidx.room.withTransaction
@@ -360,9 +362,10 @@ class SnapshotExporterTest {
                         )
                     }
                 }
+                val failure = interleaved.exceptionOrNull()
                 assertTrue(
-                    "a concurrent definition edit must not commit between the snapshot table reads",
-                    interleaved.isFailure,
+                    "expected a SQLite lock/busy failure, but got $failure",
+                    failure.isSqliteLockFailure(),
                 )
                 releaseRead.complete(Unit)
                 exportJob.join()
@@ -398,7 +401,7 @@ class SnapshotExporterTest {
 
             // The blocked edit never landed; a later edit is reflected coherently by the next export.
             assertEquals(originalDefinitions, repository.observeMetricDefinitions().first())
-            val updated = repository.updateMetricDefinition(
+            val updated = writerRepository.updateMetricDefinition(
                 metric = Metric.LIBIDO,
                 expectedCurrent = libido,
                 name = "Pain",
@@ -426,6 +429,14 @@ class SnapshotExporterTest {
         } finally {
             writerDatabase.close()
         }
+    }
+
+    private fun Throwable?.isSqliteLockFailure(): Boolean = when (this) {
+        is SQLiteDatabaseLockedException -> true
+        is SQLiteException -> message.orEmpty().let { text ->
+            text.contains("locked", ignoreCase = true) || text.contains("busy", ignoreCase = true)
+        }
+        else -> false
     }
 
     private fun readZip(bytes: ByteArray): Map<String, String> {

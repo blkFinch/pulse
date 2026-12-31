@@ -193,6 +193,28 @@ class SnapshotDefinitionReaderTest {
     }
 
     @Test
+    fun rejectsDuplicateJsonKeys() {
+        val conflictingVersions =
+            "{\"format_version\": 2, \"format_version\": 1, \"metric_definitions\": $DEFINITIONS}"
+        assertRejected("duplicate format_version with conflicting values", conflictingVersions)
+
+        val duplicateVersionAfterV1 =
+            "{\"format_version\": 1, \"format_version\": 2, \"metric_definitions\": $DEFINITIONS}"
+        assertRejected("duplicate format_version ending in v2", duplicateVersionAfterV1)
+
+        val duplicateMetricId = """[
+            {"metric_id":"mood","metric_id":"energy","name":"Mood","descriptors":["Very low","Low","Neutral","Good","Excellent"]},
+            {"metric_id":"energy","name":"Energy","descriptors":["Exhausted","Low","Moderate","High","Very high"]},
+            {"metric_id":"libido","name":"Libido","descriptors":["Absent","Low","Moderate","High","Very high"]}
+        ]"""
+        assertRejected("duplicate metric_id inside one definition", payload(definitions = duplicateMetricId))
+
+        val duplicateKeyWithNullFirst = "{\"format_version\": 2, \"metric_definitions\": $DEFINITIONS, " +
+            "\"extension\": null, \"extension\": 1}"
+        assertRejected("duplicate key whose first value is null", duplicateKeyWithNullFirst)
+    }
+
+    @Test
     fun v2RejectsMalformedJson() {
         listOf("", "{", "not json", "[]", "{\"format_version\": 2, \"metric_definitions\": [").forEach { text ->
             assertRejected("malformed JSON", text)

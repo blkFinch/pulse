@@ -137,7 +137,9 @@ object SnapshotDefinitionReader {
                 val key = parseString()
                 skipWhitespace()
                 expect(":")
-                map[key] = parseValue()
+                val value = parseValue()
+                if (map.containsKey(key)) fail("Duplicate JSON key '$key'")
+                map[key] = value
                 skipWhitespace()
                 when (peek()) {
                     ',' -> index++
