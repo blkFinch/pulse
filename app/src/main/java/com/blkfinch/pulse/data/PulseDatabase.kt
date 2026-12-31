@@ -5,12 +5,13 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import java.time.Clock
 
 @Database(
     entities = [CheckInEntity::class, EventTypeEntity::class, EventEntity::class, SettingsEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(StoredValueConverters::class)
@@ -20,8 +21,18 @@ internal abstract class PulseDatabase : RoomDatabase() {
     companion object {
         fun open(context: Context, name: String = "pulse.db", clock: Clock = Clock.systemUTC()): PulseDatabase =
             Room.databaseBuilder(context.applicationContext, PulseDatabase::class.java, name)
+                .addMigrations(MIGRATION_1_2)
                 .addCallback(InitializeDatabase(clock))
                 .build()
+
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_checkins_local_date_observed_at_utc " +
+                        "ON checkins (local_date, observed_at_utc)",
+                )
+            }
+        }
     }
 }
 

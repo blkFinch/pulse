@@ -33,7 +33,13 @@ data class RecordedObservation(
     )
 }
 
-@Entity(tableName = "checkins", indices = [Index(value = ["local_date"])])
+@Entity(
+    tableName = "checkins",
+    indices = [
+        Index(value = ["local_date"]),
+        Index(value = ["local_date", "observed_at_utc"]),
+    ],
+)
 data class CheckInEntity(
     @PrimaryKey val id: String,
     @Embedded val observation: RecordedObservation,
