@@ -76,16 +76,16 @@ class MetricDefinitionRepositoryTest {
                 """
                 INSERT INTO metric_definitions (metric_id, display_name, name_key,
                     score_1, score_2, score_3, score_4, score_5)
-                VALUES ('pain', 'Pain', 'pain', '1', '2', '3', '4', '5')
+                VALUES ('pain', 'Focus', 'focus', '1', '2', '3', '4', '5')
                 """.trimIndent(),
             )
         }
         assertThrows(SQLiteConstraintException::class.java) {
             sql.execSQL(
                 """
-                INSERT INTO metric_definitions (metric_id, display_name, name_key,
-                    score_1, score_2, score_3, score_4, score_5)
-                VALUES ('energy', 'Other', 'pain', '1', '2', '3', '4', '5')
+                UPDATE metric_definitions
+                SET display_name = 'PAIN', name_key = 'pain'
+                WHERE metric_id = 'energy'
                 """.trimIndent(),
             )
         }
