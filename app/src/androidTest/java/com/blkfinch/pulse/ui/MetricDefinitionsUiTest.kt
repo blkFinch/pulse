@@ -153,7 +153,8 @@ class MetricDefinitionsUiTest {
         waitForText("Mood 2 · Energy — · Pain 4")
         compose.onNodeWithTag("checkin-${saved.id}-edit").performScrollTo().performClick()
         waitForText("Pain: 4")
-        compose.onNodeWithTag("records-libido-5").performClick()
+        compose.onNodeWithTag("records-libido-5").performScrollTo().performClick()
+        compose.onNodeWithTag("records-libido-5").assertIsSelected()
         compose.onNodeWithTag("records-save-edit").performClick()
         waitForText("Record updated")
 
