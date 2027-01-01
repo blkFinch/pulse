@@ -41,7 +41,11 @@ import kotlinx.coroutines.launch
  * the file leaves app-private storage, the screen warns that other apps or sync services can read it.
  */
 @Composable
-internal fun SettingsScreen(exporter: SnapshotExporter, onBack: () -> Unit) {
+internal fun SettingsScreen(
+    exporter: SnapshotExporter,
+    onBack: () -> Unit,
+    onOpenMetrics: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf<ExportStatus?>(null) }
@@ -87,6 +91,24 @@ internal fun SettingsScreen(exporter: SnapshotExporter, onBack: () -> Unit) {
             modifier = Modifier.heightIn(min = dimens.minTouch),
         ) { Text("Back") }
         Text("Settings", style = type.brand, modifier = Modifier.semantics { heading() })
+        Text(
+            text = "METRICS",
+            style = type.section,
+            color = colors.textSecondary,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(
+            text = "Change each metric slot name and its five score descriptions. " +
+                "Scores stay 1 to 5.",
+            style = type.body,
+        )
+        TextButton(
+            onClick = onOpenMetrics,
+            enabled = !exporting,
+            modifier = Modifier
+                .heightIn(min = dimens.minTouch)
+                .testTag("settings-metrics"),
+        ) { Text("EDIT METRICS") }
         Text(
             text = "EXPORT",
             style = type.section,

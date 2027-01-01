@@ -48,6 +48,7 @@ import com.blkfinch.pulse.ui.capture.CaptureEvents
 import com.blkfinch.pulse.ui.capture.CaptureViewModel
 import com.blkfinch.pulse.ui.events.ManageEventTypesScreen
 import com.blkfinch.pulse.ui.records.DailyRecordsScreen
+import com.blkfinch.pulse.ui.settings.MetricsSettingsScreen
 import com.blkfinch.pulse.ui.settings.SettingsScreen
 import com.blkfinch.pulse.ui.theme.PulseTheme
 import com.blkfinch.pulse.ui.today.TodayScreen
@@ -99,7 +100,18 @@ internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
             return
         }
         TodayDestination.Settings -> {
-            SettingsScreen(snapshotExporter, onBack = backToToday)
+            SettingsScreen(
+                exporter = snapshotExporter,
+                onBack = backToToday,
+                onOpenMetrics = { destination = TodayDestination.Metrics },
+            )
+            return
+        }
+        TodayDestination.Metrics -> {
+            MetricsSettingsScreen(
+                repository = repository,
+                onBack = { destination = TodayDestination.Settings },
+            )
             return
         }
         TodayDestination.Today -> Unit
@@ -212,4 +224,4 @@ internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
     }
 }
 
-private enum class TodayDestination { Today, ManageEventTypes, DailyRecords, Settings }
+private enum class TodayDestination { Today, ManageEventTypes, DailyRecords, Settings, Metrics }

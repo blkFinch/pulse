@@ -127,6 +127,13 @@ object MetricDefinitionValidator {
         return MetricDefinition(metric, name, descriptors)
     }
 
+    /** Validate and normalize one label so editors can report errors independently per field. */
+    fun validateField(field: MetricDefinitionField, raw: String): String = normalizeAndValidate(
+        raw,
+        field,
+        if (field == MetricDefinitionField.NAME) MAX_NAME_CODE_POINTS else MAX_DESCRIPTOR_CODE_POINTS,
+    )
+
     private fun normalizeAndValidate(
         raw: String,
         field: MetricDefinitionField,
