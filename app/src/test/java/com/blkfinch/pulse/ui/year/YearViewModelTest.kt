@@ -219,6 +219,80 @@ class YearViewModelTest {
     }
 
     @Test
+    fun movingTodayBackwardKeepsRecordedDaysRecordedInMetricsAndEvents() = runTest(testDispatcher) {
+        val source = FakeYearDataSource().apply {
+            checkIns.value = listOf(
+                checkIn("2028-03-10T15:00:00Z", mood = 1, energy = null, libido = null),
+                checkIn("2028-03-11T15:00:00Z", mood = 5, energy = null, libido = null),
+            )
+            events.value = listOf(
+                event("2028-03-10T15:00:00Z", firstTypeId),
+                event("2028-03-10T18:00:00Z", firstTypeId),
+                event("2028-03-11T15:00:00Z", firstTypeId),
+            )
+            eventTypes.value = listOf(eventType(firstTypeId, "LBRP", sortOrder = 0))
+        }
+        val todayFlow = MutableStateFlow(LocalDate.of(2028, 3, 12))
+        val vm = observeYear(source, todayDate = todayFlow.value, todayFlow = todayFlow)
+        val march10 = LocalDate.of(2028, 3, 10)
+        val march11 = LocalDate.of(2028, 3, 11)
+        val march12 = LocalDate.of(2028, 3, 12)
+
+        val before = vm.uiState.value
+        assertEquals(YearDayStatus.RECORDED, before.statusFor(march10))
+        assertEquals(YearDayStatus.RECORDED, before.statusFor(march11))
+        assertEquals(YearDayStatus.MISSING, before.statusFor(march12))
+        val beforeIncludedDays = before.selectedMetricSummary.includedDays
+        val beforeAnnualMean = before.selectedMetricSummary.annualMean
+        val beforeCategory10 = before.pixelCategoryFor(march10)
+        val beforeCategory11 = before.pixelCategoryFor(march11)
+        val beforeDescription10 = before.dayDescription(march10)
+
+        // Travel west across the date line: today's local date moves backward while
+        // stored observations keep their recorded local dates.
+        todayFlow.value = LocalDate.of(2028, 3, 9)
+        advanceUntilIdle()
+        val after = vm.uiState.value
+        assertEquals(LocalDate.of(2028, 3, 9), after.today)
+        assertEquals(YearDayStatus.RECORDED, after.statusFor(march10))
+        assertEquals(YearDayStatus.RECORDED, after.statusFor(march11))
+        assertEquals(beforeCategory10, after.pixelCategoryFor(march10))
+        assertEquals(beforeCategory11, after.pixelCategoryFor(march11))
+        assertEquals(beforeDescription10, after.dayDescription(march10))
+        assertEquals(
+            "March 11, 2028. Mood. Average 5.0 from 1 sample.",
+            after.dayDescription(march11),
+        )
+        assertEquals(beforeIncludedDays, after.selectedMetricSummary.includedDays)
+        assertEquals(beforeAnnualMean!!, after.selectedMetricSummary.annualMean!!, 0.0)
+        assertEquals("3.0", after.annualMeanText)
+
+        // Truly empty dates after today are still future.
+        assertEquals(YearDayStatus.FUTURE, after.statusFor(march12))
+        assertNull(after.pixelCategoryFor(march12))
+        assertEquals("March 12, 2028. Mood. Future.", after.dayDescription(march12))
+
+        vm.selectMode(YearMode.EVENTS)
+        advanceUntilIdle()
+        val events = vm.uiState.value
+        assertEquals(YearDayStatus.RECORDED, events.statusFor(march10))
+        assertEquals(YearDayStatus.RECORDED, events.statusFor(march11))
+        assertEquals(2, events.selectedEventSummary.occurrenceCount(march10))
+        assertEquals(3, events.selectedEventSummary.totalOccurrences)
+        assertEquals(2, events.pixelCategoryFor(march10))
+        assertEquals(
+            "March 10, 2028. LBRP. 2 occurrences.",
+            events.dayDescription(march10),
+        )
+        assertEquals(
+            "March 11, 2028. LBRP. 1 occurrence.",
+            events.dayDescription(march11),
+        )
+        assertEquals(YearDayStatus.FUTURE, events.statusFor(march12))
+        assertEquals("March 12, 2028. LBRP. Future.", events.dayDescription(march12))
+    }
+
+    @Test
     fun layoutTogglePreservesYearSelectionAndFocusedDate() = runTest(testDispatcher) {
         val source = FakeYearDataSource().apply {
             eventTypes.value = listOf(
@@ -348,8 +422,9 @@ class YearViewModelTest {
     private fun TestScope.observeYear(
         source: FakeYearDataSource,
         todayDate: LocalDate = today,
+        todayFlow: MutableStateFlow<LocalDate> = MutableStateFlow(todayDate),
     ): YearViewModel {
-        val vm = YearViewModel(source, MutableStateFlow(todayDate), todayDate)
+        val vm = YearViewModel(source, todayFlow, todayDate)
         backgroundScope.launch { vm.uiState.collect {} }
         advanceUntilIdle()
         return vm

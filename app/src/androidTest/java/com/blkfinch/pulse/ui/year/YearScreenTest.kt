@@ -88,6 +88,21 @@ class YearScreenTest {
             },
         ).fetchSemanticsNodes()
         assertEquals(366, cells.size)
+
+        // Compact layout also renders the full common year without leap-day padding.
+        compose.onNodeWithContentDescription("Previous year").performClick()
+        waitUntilTagText("year-label", "2027")
+        waitForTag("year-grid-compact")
+        compose.onNodeWithTag("year-layout-compact").assertIsSelected()
+        compose.onNodeWithTag("year-cell-2027-01-01").assertExists()
+        compose.onNodeWithTag("year-cell-2027-12-31").assertExists()
+        compose.onNodeWithTag("year-cell-2027-02-29").assertDoesNotExist()
+        val commonYearCells = compose.onAllNodes(
+            SemanticsMatcher("year cell") { node ->
+                node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("year-cell-") == true
+            },
+        ).fetchSemanticsNodes()
+        assertEquals(365, commonYearCells.size)
     }
 
     @Test

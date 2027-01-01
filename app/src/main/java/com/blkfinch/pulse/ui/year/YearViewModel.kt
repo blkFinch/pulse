@@ -114,8 +114,10 @@ data class YearUiState(
     /** Classifies a calendar date in the selected year; invalid dates cannot be LocalDate values. */
     fun statusFor(date: LocalDate): YearDayStatus {
         if (date.year != year) return YearDayStatus.INVALID
-        if (date.isAfter(today)) return YearDayStatus.FUTURE
-        return if (pixelCategoryFor(date) != null) YearDayStatus.RECORDED else YearDayStatus.MISSING
+        // Recorded observations stay recorded even if today's local date moves backward
+        // (for example after travel or a time-zone change).
+        if (pixelCategoryFor(date) != null) return YearDayStatus.RECORDED
+        return if (date.isAfter(today)) YearDayStatus.FUTURE else YearDayStatus.MISSING
     }
 
     /** Classifies a month/day coordinate, reporting impossible dates such as February 30 as invalid. */
