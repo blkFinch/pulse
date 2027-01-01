@@ -53,11 +53,16 @@ import com.blkfinch.pulse.ui.settings.SettingsScreen
 import com.blkfinch.pulse.ui.theme.PulseTheme
 import com.blkfinch.pulse.ui.today.TodayScreen
 import com.blkfinch.pulse.ui.today.TodayViewModel
+import com.blkfinch.pulse.ui.year.YearScreen
+import com.blkfinch.pulse.ui.year.YearViewModel
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val PULSE_DATE_FORMAT: DateTimeFormatter =
     DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.US)
+
+private val YEAR_OPEN_DAY_FORMAT: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.US)
 
 @Composable
 fun PulseNav() {
@@ -74,14 +79,21 @@ internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
     val captureViewModel: CaptureViewModel = viewModel(
         factory = CaptureViewModel.factory(repository, closeOnSave = false),
     )
+    val yearViewModel: YearViewModel = viewModel(
+        factory = YearViewModel.factory(repository, pulseClock),
+    )
     val snapshotExporter = remember(repository) { SnapshotExporter(repository) }
 
     PulseClockEffect(pulseClock)
 
     val todayState by todayViewModel.uiState.collectAsStateWithLifecycle()
     val captureState by captureViewModel.uiState.collectAsStateWithLifecycle()
+    val yearState by yearViewModel.uiState.collectAsStateWithLifecycle()
     val todayScroll = rememberScrollState()
+    val yearScroll = rememberScrollState()
     var destination by rememberSaveable { mutableStateOf(TodayDestination.Today) }
+    var selectedTab by rememberSaveable { mutableStateOf(MainTab.Today) }
+    var openedYearDay by rememberSaveable { mutableStateOf<String?>(null) }
     val backToToday = { destination = TodayDestination.Today }
     BackHandler(destination != TodayDestination.Today, onBack = backToToday)
 
@@ -125,7 +137,7 @@ internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
             .fillMaxSize()
             .background(colors.menu)
             .safeDrawingPadding()
-            .verticalScroll(todayScroll),
+            .verticalScroll(if (selectedTab == MainTab.Today) todayScroll else yearScroll),
     ) {
         FlowRow(
             modifier = Modifier
@@ -170,58 +182,115 @@ internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
             }
         }
 
-        // Reveal Year and Rhythm tabs as those milestones ship.
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Bottom,
         ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = dimens.minTouch)
-                    .background(colors.primaryAction)
-                    .testTag("today-tab")
-                    .semantics { selected = true }
-                    .padding(horizontal = dimens.gutter, vertical = 12.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Text(
-                    text = stringResource(R.string.today_title).uppercase(Locale.ROOT),
-                    style = type.tab,
-                    color = colors.textInverse,
-                )
-            }
+            TabButton(
+                label = stringResource(R.string.today_title),
+                tag = "today-tab",
+                selected = selectedTab == MainTab.Today,
+                onClick = { selectedTab = MainTab.Today },
+                modifier = Modifier.weight(1f),
+            )
+            TabButton(
+                label = stringResource(R.string.year_title),
+                tag = "year-tab",
+                selected = selectedTab == MainTab.Year,
+                onClick = { selectedTab = MainTab.Year },
+                modifier = Modifier.weight(1f),
+            )
             Spacer(
                 modifier = Modifier
-                    .weight(2f)
+                    .weight(1f)
                     .height(dimens.ruleWidth)
                     .background(colors.primaryAction),
             )
         }
 
-        TodayScreen(
-            todayState = todayState,
-            captureState = captureState,
-            onToggleHistory = todayViewModel::toggleHistory,
-            onToggleRating = captureViewModel::toggleRating,
-            onClearRating = captureViewModel::clearRating,
-            onSave = captureViewModel::save,
-            onDismissSavedFeedback = captureViewModel::dismissSavedFeedback,
-            eventContent = {
-                CaptureEvents(
-                    state = captureState,
-                    viewModel = captureViewModel,
-                    onManage = { destination = TodayDestination.ManageEventTypes },
+        when (selectedTab) {
+            MainTab.Today -> TodayScreen(
+                todayState = todayState,
+                captureState = captureState,
+                onToggleHistory = todayViewModel::toggleHistory,
+                onToggleRating = captureViewModel::toggleRating,
+                onClearRating = captureViewModel::clearRating,
+                onSave = captureViewModel::save,
+                onDismissSavedFeedback = captureViewModel::dismissSavedFeedback,
+                eventContent = {
+                    CaptureEvents(
+                        state = captureState,
+                        viewModel = captureViewModel,
+                        onManage = { destination = TodayDestination.ManageEventTypes },
+                    )
+                    TextButton(
+                        onClick = { destination = TodayDestination.DailyRecords },
+                        modifier = Modifier
+                            .padding(horizontal = dimens.gutter)
+                            .heightIn(min = dimens.minTouch),
+                    ) { Text("Daily records") }
+                },
+            )
+
+            MainTab.Year -> {
+                YearScreen(
+                    state = yearState,
+                    onPreviousYear = yearViewModel::previousYear,
+                    onNextYear = yearViewModel::nextYear,
+                    onSelectMode = yearViewModel::selectMode,
+                    onSelectMetric = yearViewModel::selectMetric,
+                    onSelectEventType = yearViewModel::selectEventType,
+                    onSelectLayout = yearViewModel::selectLayout,
+                    onSelectDate = yearViewModel::selectDate,
+                    onPreviousDay = yearViewModel::previousDay,
+                    onNextDay = yearViewModel::nextDay,
+                    onOpenDay = { date -> openedYearDay = date.format(YEAR_OPEN_DAY_FORMAT) },
                 )
-                TextButton(
-                    onClick = { destination = TodayDestination.DailyRecords },
-                    modifier = Modifier
-                        .padding(horizontal = dimens.gutter)
-                        .heightIn(min = dimens.minTouch),
-                ) { Text("Daily records") }
-            },
+                openedYearDay?.let { day ->
+                    Text(
+                        text = "Open day: $day",
+                        style = type.secondary,
+                        color = colors.textPrimary,
+                        modifier = Modifier
+                            .padding(horizontal = dimens.gutter)
+                            .padding(bottom = 16.dp)
+                            .testTag("year-open-result"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TabButton(
+    label: String,
+    tag: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = PulseTheme.colors
+    val dimens = PulseTheme.dimens
+    val type = PulseTheme.type
+    Box(
+        modifier = modifier
+            .heightIn(min = dimens.minTouch)
+            .background(if (selected) colors.primaryAction else colors.menu)
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag(tag)
+            .semantics { this.selected = selected }
+            .padding(horizontal = dimens.gutter, vertical = 12.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            text = label.uppercase(Locale.ROOT),
+            style = type.tab,
+            color = if (selected) colors.textInverse else colors.textSecondary,
         )
     }
 }
 
 private enum class TodayDestination { Today, ManageEventTypes, DailyRecords, Settings, Metrics }
+
+private enum class MainTab { Today, Year }
