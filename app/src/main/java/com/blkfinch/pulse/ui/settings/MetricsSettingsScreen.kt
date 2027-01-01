@@ -597,13 +597,20 @@ internal class MetricsSettingsViewModel(private val repository: PulseRepository)
     }
 
     fun requestReset(metric: Metric, fromEditor: Boolean) {
-        if (_ui.value.confirmation != null || _ui.value.busyMetric != null) return
-        val current = definitions.value?.definitionFor(metric) ?: return
+        val state = _ui.value
+        if (state.confirmation != null || state.busyMetric != null) return
+        val current = if (fromEditor) {
+            val editor = state.editor
+            if (editor == null || editor.metric != metric) return
+            editor.current
+        } else {
+            definitions.value?.definitionFor(metric) ?: return
+        }
         val default = DefaultMetricCatalog.forMetric(metric)
         if (current == default) {
-            _ui.update { state ->
-                state.copy(
-                    editor = if (fromEditor) null else state.editor,
+            _ui.update { currentState ->
+                currentState.copy(
+                    editor = if (fromEditor) null else currentState.editor,
                     message = "Already uses the default labels.",
                     messageIsError = false,
                 )

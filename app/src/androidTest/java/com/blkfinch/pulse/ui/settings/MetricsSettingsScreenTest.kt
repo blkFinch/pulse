@@ -397,6 +397,47 @@ class MetricsSettingsScreenTest {
         assertEquals(saved, checkIns().single())
     }
 
+    @Test
+    fun editorResetRejectsCompetingEditOnSlotWithoutHistoryAndRequiresReload() {
+        runBlocking {
+            val energy = repository.observeMetricDefinitions().first()
+                .definitionFor(Metric.ENERGY)!!
+            val updated = repository.updateMetricDefinition(
+                metric = Metric.ENERGY,
+                expectedCurrent = energy,
+                name = "Focus",
+                descriptors = energy.descriptors,
+            )
+            assertTrue(updated is MetricDefinitionUpdateResult.Updated)
+        }
+        launchMetrics()
+        waitForTag("metric-slot-energy")
+        editMetric("energy")
+
+        runBlocking {
+            val current = repository.observeMetricDefinitions().first()
+                .definitionFor(Metric.ENERGY)!!
+            val competing = repository.updateMetricDefinition(
+                metric = Metric.ENERGY,
+                expectedCurrent = current,
+                name = "Vigor",
+                descriptors = current.descriptors,
+            )
+            assertTrue(competing is MetricDefinitionUpdateResult.Updated)
+        }
+        waitForText("Vigor")
+
+        compose.onNodeWithTag("metric-reset-editor").performClick()
+        waitForText("The definition changed. Reopen the editor to review the latest values.")
+        compose.onNodeWithTag("metric-name-field").assertDoesNotExist()
+        val after = definitions().definitionFor(Metric.ENERGY)!!
+        assertEquals("Vigor", after.name)
+        assertTrue(after != DefaultMetricCatalog.forMetric(Metric.ENERGY))
+
+        editMetric("energy")
+        compose.onNodeWithTag("metric-name-field").assertTextContains("Vigor")
+    }
+
     private fun launchMetrics(initial: PulseRepository = repository): MutableState<PulseRepository> {
         val active = mutableStateOf(initial)
         compose.setContent {
