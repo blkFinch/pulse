@@ -11,7 +11,7 @@ class MetricDefinitionTest {
         assertEquals(listOf("mood", "energy", "libido"), Metric.entries.map { it.wireKey })
         assertEquals(
             listOf("Mood", "Energy", "Libido"),
-            Metric.entries.map { it.label },
+            DefaultMetricCatalog.definitions.map { it.name },
         )
         assertEquals(
             listOf(
@@ -22,10 +22,7 @@ class MetricDefinitionTest {
             DefaultMetricCatalog.definitions.flatMap { listOf(it.name) + it.descriptors },
         )
         assertEquals(3, DefaultMetricCatalog.definitions.size)
-        Metric.entries.forEach { metric ->
-            assertEquals(DefaultMetricCatalog.forMetric(metric).name, metric.label)
-            assertEquals(DefaultMetricCatalog.forMetric(metric).descriptors, metric.descriptors)
-        }
+        assertEquals(Metric.entries, DefaultMetricCatalog.definitions.map { it.metric })
         assertEquals(Metric.MOOD, Metric.fromWireKey("mood"))
         assertEquals(Metric.ENERGY, Metric.fromWireKey("energy"))
         assertEquals(Metric.LIBIDO, Metric.fromWireKey("libido"))
@@ -35,11 +32,14 @@ class MetricDefinitionTest {
     @Test
     fun scoreIndexingUsesOneBasedPositionsAndRejectsOutOfRange() {
         Metric.entries.forEach { metric ->
-            assertEquals(metric.descriptors[0], metric.descriptorFor(1))
-            assertEquals(metric.descriptors[4], metric.descriptorFor(5))
-            assertEquals(metric.descriptors[2], metric.descriptorFor(3))
+            val catalogDefinition = DefaultMetricCatalog.forMetric(metric)
+            assertEquals(catalogDefinition.descriptors[0], catalogDefinition.descriptorFor(1))
+            assertEquals(catalogDefinition.descriptors[4], catalogDefinition.descriptorFor(5))
+            assertEquals(catalogDefinition.descriptors[2], catalogDefinition.descriptorFor(3))
             listOf(-1, 0, 6, 100).forEach { score ->
-                assertThrows(IllegalArgumentException::class.java) { metric.descriptorFor(score) }
+                assertThrows(IllegalArgumentException::class.java) {
+                    catalogDefinition.descriptorFor(score)
+                }
             }
         }
         val definition = DefaultMetricCatalog.forMetric(Metric.MOOD)

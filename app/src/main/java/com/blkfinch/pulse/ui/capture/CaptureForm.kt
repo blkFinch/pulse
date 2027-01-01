@@ -38,6 +38,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.blkfinch.pulse.R
 import com.blkfinch.pulse.domain.Metric
+import com.blkfinch.pulse.domain.MetricDefinition
+import com.blkfinch.pulse.domain.definitionFor
 import com.blkfinch.pulse.ui.theme.PulseTheme
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -67,8 +69,10 @@ fun CaptureForm(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Metric.entries.forEach { metric ->
+            val definition = state.metricDefinitions?.definitionFor(metric) ?: return@forEach
             RatingRow(
                 metric = metric,
+                definition = definition,
                 selectedScore = state.draft.ratingFor(metric),
                 enabled = state.canEditRatings,
                 onToggle = { score -> onToggleRating(metric, score) },
@@ -145,6 +149,7 @@ fun CaptureForm(
 @Composable
 private fun RatingRow(
     metric: Metric,
+    definition: MetricDefinition,
     selectedScore: Int?,
     enabled: Boolean,
     onToggle: (Int) -> Unit,
@@ -164,13 +169,13 @@ private fun RatingRow(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                text = metric.label,
+                text = definition.name,
                 style = type.body.copy(fontWeight = FontWeight.SemiBold),
                 color = colors.textPrimary,
             )
             if (selectedScore != null) {
                 Text(
-                    text = "$selectedScore · ${metric.descriptorFor(selectedScore)}",
+                    text = "$selectedScore · ${definition.descriptorFor(selectedScore)}",
                     style = type.secondary,
                     color = colors.textPrimary,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -187,22 +192,22 @@ private fun RatingRow(
             for (score in 1..5) {
                 val isSelected = selectedScore == score
                 val isDimmed = selectedScore != null && !isSelected
-                val descriptor = metric.descriptorFor(score)
+                val descriptor = definition.descriptorFor(score)
                 val blockColor = colors.ratingColor(metric, score)
                 val interaction = remember(metric, score) { MutableInteractionSource() }
                 val isFocused by interaction.collectIsFocusedAsState()
 
                 val description = if (isSelected) {
-                    "${metric.label}, $score of 5, $descriptor, selected"
+                    "${definition.name}, $score of 5, $descriptor, selected"
                 } else {
-                    "${metric.label}, $score of 5, $descriptor"
+                    "${definition.name}, $score of 5, $descriptor"
                 }
                 val clickLabel = if (isSelected) {
-                    "Clear ${metric.label} rating"
+                    "Clear ${definition.name} rating"
                 } else {
-                    "Select ${metric.label} $score of 5, $descriptor"
+                    "Select ${definition.name} $score of 5, $descriptor"
                 }
-                val clearActionLabel = "Clear ${metric.label}"
+                val clearActionLabel = "Clear ${definition.name}"
 
                 Box(
                     modifier = Modifier

@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -77,6 +78,7 @@ class CaptureEventTest {
     fun twoTapsAllowExactUndoAndKeepPartialRatingDraft() {
         launchToday()
         waitForTag(mealKey)
+        waitForContentDescription("Mood, 4 of 5, Good")
         compose.onNodeWithTag("capture-save").assertIsNotEnabled()
         compose.onNodeWithContentDescription("Mood, 4 of 5, Good").performScrollTo().performClick()
 
@@ -139,6 +141,7 @@ class CaptureEventTest {
     fun dailyEventEditsReconcileOnlyMatchingFeedbackAndKeepRatingDraft() {
         launchToday()
         waitForTag(mealKey)
+        waitForContentDescription("Mood, 4 of 5, Good")
         clickTag(mealKey)
         waitForText("Meal logged · 11:42")
         val first = runBlocking { repository.observeEvents(today).first().single() }
@@ -237,6 +240,7 @@ class CaptureEventTest {
         compose.setContent { DedicatedCapture(pulseClock, model, repository, completion::set) }
 
         waitForTag(mealKey)
+        waitForContentDescription("Mood, 4 of 5, Good")
         clickTag(mealKey)
         waitForTag("undo-event")
         assertNull(completion.get())
@@ -305,6 +309,12 @@ class CaptureEventTest {
     private fun waitForText(text: String) {
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun waitForContentDescription(description: String) {
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
         }
     }
 }

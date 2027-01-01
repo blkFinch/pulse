@@ -8,11 +8,6 @@ enum class Metric(val wireKey: String) {
     ENERGY("energy"),
     LIBIDO("libido");
 
-    // Transitional presentation accessors delegate to the immutable factory catalog.
-    val label: String get() = DefaultMetricCatalog.forMetric(this).name
-    val descriptors: List<String> get() = DefaultMetricCatalog.forMetric(this).descriptors
-    fun descriptorFor(score: Int): String = DefaultMetricCatalog.forMetric(this).descriptorFor(score)
-
     companion object {
         fun fromWireKey(wireKey: String): Metric? = entries.firstOrNull { it.wireKey == wireKey }
     }

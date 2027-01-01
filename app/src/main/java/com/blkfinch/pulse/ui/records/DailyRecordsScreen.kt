@@ -41,6 +41,8 @@ import com.blkfinch.pulse.data.EventEntity
 import com.blkfinch.pulse.data.EventTypeEntity
 import com.blkfinch.pulse.data.PulseRepository
 import com.blkfinch.pulse.domain.Metric
+import com.blkfinch.pulse.domain.MetricDefinition
+import com.blkfinch.pulse.domain.definitionFor
 import com.blkfinch.pulse.ui.capture.CaptureDraft
 import com.blkfinch.pulse.ui.theme.PulseTheme
 import java.time.Instant
@@ -62,6 +64,7 @@ private data class DailyRecords(
     val checkIns: List<CheckInEntity> = emptyList(),
     val events: List<EventEntity> = emptyList(),
     val eventTypes: List<EventTypeEntity> = emptyList(),
+    val metricDefinitions: List<MetricDefinition> = emptyList(),
 )
 
 private data class RecordEdit(
@@ -84,8 +87,10 @@ internal fun DailyRecordsScreen(
                 repository.observeCheckIns(date),
                 repository.observeEvents(date),
                 repository.observeEventTypes(),
-                ::DailyRecords,
-            )
+                repository.observeMetricDefinitions(),
+            ) { checkIns, events, eventTypes, definitions ->
+                DailyRecords(checkIns, events, eventTypes, definitions)
+            }
         }.collectAsStateWithLifecycle(initialValue = null)
     }
     var editing by remember { mutableStateOf<RecordEdit?>(null) }
@@ -97,6 +102,7 @@ internal fun DailyRecordsScreen(
     val colors = PulseTheme.colors
     val type = PulseTheme.type
     val typesById = remember(records) { records?.eventTypes.orEmpty().associateBy { it.id } }
+    val definitions = records?.metricDefinitions.orEmpty()
     val orderedEntries = remember(records) {
         buildList<Pair<Instant, RecordEdit>> {
             records?.checkIns.orEmpty().forEach { add(it.observation.instant to RecordEdit(checkIn = it)) }
@@ -134,9 +140,9 @@ internal fun DailyRecordsScreen(
                     time = checkIn.observation.localTime,
                     offsetMinutes = checkIn.observation.offsetMinutes,
                     detail = buildString {
-                        addMetric("Mood", checkIn.mood)
-                        addMetric("Energy", checkIn.energy)
-                        addMetric("Libido", checkIn.libido)
+                        definitions.definitionFor(Metric.MOOD)?.let { addMetric(it.name, checkIn.mood) }
+                        definitions.definitionFor(Metric.ENERGY)?.let { addMetric(it.name, checkIn.energy) }
+                        definitions.definitionFor(Metric.LIBIDO)?.let { addMetric(it.name, checkIn.libido) }
                     },
                     tag = "checkin-${checkIn.id}",
                     onEdit = { editing = entry },
@@ -162,6 +168,7 @@ internal fun DailyRecordsScreen(
     editing?.let { edit ->
         RecordEditDialog(
             edit = edit,
+            definitions = definitions,
             onDismiss = { editing = null },
             onSave = { local, offset, mood, energy, libido ->
                 if (edit.checkIn != null) {
@@ -225,6 +232,7 @@ internal fun DailyRecordsScreen(
 @OptIn(ExperimentalLayoutApi::class)
 private fun RecordEditDialog(
     edit: RecordEdit,
+    definitions: List<MetricDefinition>,
     onDismiss: () -> Unit,
     onSave: suspend (LocalDateTime?, ZoneOffset?, Int?, Int?, Int?) -> Unit,
 ) {
@@ -274,9 +282,10 @@ private fun RecordEditDialog(
                 }
                 if (edit.checkIn != null) {
                     Metric.entries.forEach { metric ->
+                        val definition = definitions.definitionFor(metric) ?: return@forEach
                         val value = ratings.ratingFor(metric)
                         val tag = "records-${metric.name.lowercase(Locale.ROOT)}"
-                        Text("${metric.label}: ${value ?: "Missing"}")
+                        Text("${definition.name}: ${value ?: "Missing"}")
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             ChoiceButton("Missing", "$tag-missing", value == null, !isSaving) {
                                 ratings = ratings.withCleared(metric)

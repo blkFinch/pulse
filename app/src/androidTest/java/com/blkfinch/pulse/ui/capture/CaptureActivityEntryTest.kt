@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -44,6 +45,12 @@ import org.junit.runner.RunWith
 class CaptureActivityEntryTest {
     @get:Rule
     val compose = createEmptyComposeRule()
+
+    private fun waitForContentDescription(description: String) {
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
 
     @Test
     fun dedicatedCaptureWaitsForFailedEventRetryAfterSavingCheckIn() {
@@ -92,6 +99,7 @@ class CaptureActivityEntryTest {
                 compose.waitUntil(timeoutMillis = 5_000) {
                     compose.onAllNodesWithTag(mealKey).fetchSemanticsNodes().isNotEmpty()
                 }
+                waitForContentDescription("Mood, 4 of 5, Good")
                 val mood = compose.onNodeWithContentDescription("Mood, 4 of 5, Good")
                 val save = compose.onNodeWithTag("capture-save")
                 mood.performScrollTo().performClick()
@@ -176,6 +184,7 @@ class CaptureActivityEntryTest {
                 compose.waitUntil(timeoutMillis = 5_000) {
                     compose.onAllNodesWithTag(mealKey).fetchSemanticsNodes().isNotEmpty()
                 }
+                waitForContentDescription("Mood, 4 of 5, Good")
                 val mood = compose.onNodeWithContentDescription("Mood, 4 of 5, Good")
                 val save = compose.onNodeWithTag("capture-save")
                 mood.performScrollTo().performClick()
@@ -240,6 +249,7 @@ class CaptureActivityEntryTest {
                 ignoreCase = true,
             ).assertDoesNotExist()
             compose.onNodeWithText(app.getString(R.string.save_check_in)).assertIsNotEnabled()
+            waitForContentDescription("Mood, 4 of 5, Good")
 
             compose.onNodeWithContentDescription("Mood, 4 of 5, Good").performClick()
             compose.onNodeWithContentDescription("Energy, 2 of 5, Low").performClick()

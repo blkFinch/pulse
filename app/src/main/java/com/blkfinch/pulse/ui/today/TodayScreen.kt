@@ -40,6 +40,8 @@ import com.blkfinch.pulse.R
 import com.blkfinch.pulse.data.CheckInEntity
 import com.blkfinch.pulse.domain.Metric
 import com.blkfinch.pulse.domain.MetricDailySummary
+import com.blkfinch.pulse.domain.MetricDefinition
+import com.blkfinch.pulse.domain.definitionFor
 import com.blkfinch.pulse.ui.capture.CaptureForm
 import com.blkfinch.pulse.ui.capture.CaptureUiState
 import com.blkfinch.pulse.ui.theme.PulseTheme
@@ -93,6 +95,7 @@ fun TodayScreen(
                 Metric.entries.forEach { metric ->
                     DailySummaryColumn(
                         metric = metric,
+                        definition = todayState.metricDefinitions?.definitionFor(metric),
                         summary = todayState.aggregation.summaryFor(metric),
                         checkInsOldestFirst = todayState.checkInsOldestFirst,
                         modifier = Modifier.weight(1f),
@@ -126,7 +129,7 @@ fun TodayScreen(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 todayState.historyOldestFirst.forEach { entry ->
-                    HistoryRow(entry = entry)
+                    HistoryRow(entry = entry, definitions = todayState.metricDefinitions)
                 }
             }
         }
@@ -153,6 +156,7 @@ fun TodayScreen(
 @Composable
 private fun DailySummaryColumn(
     metric: Metric,
+    definition: MetricDefinition?,
     summary: MetricDailySummary,
     checkInsOldestFirst: List<CheckInEntity>,
     modifier: Modifier = Modifier,
@@ -163,22 +167,31 @@ private fun DailySummaryColumn(
 
     val formattedMean = summary.mean?.let { String.format(Locale.ROOT, "%.1f", it) }
     val sampleWord = if (summary.count == 1) "sample" else "samples"
-    val spokenSummary = if (formattedMean != null) {
-        "${metric.label}, average $formattedMean from ${summary.count} $sampleWord"
-    } else {
-        "${metric.label}, no data, 0 samples"
+    val label = definition?.name
+    val spokenSummary = label?.let {
+        if (formattedMean != null) {
+            "$it, average $formattedMean from ${summary.count} $sampleWord"
+        } else {
+            "$it, no data, 0 samples"
+        }
     }
 
     Column(
-        modifier = modifier.semantics(mergeDescendants = true) {
-            contentDescription = spokenSummary
+        modifier = if (spokenSummary != null) {
+            modifier.semantics(mergeDescendants = true) {
+                contentDescription = spokenSummary
+            }
+        } else {
+            modifier
         },
     ) {
-        Text(
-            text = metric.label,
-            style = type.secondary,
-            color = colors.textPrimary,
-        )
+        if (label != null) {
+            Text(
+                text = label,
+                style = type.secondary,
+                color = colors.textPrimary,
+            )
+        }
         Text(
             text = formattedMean ?: "—",
             style = type.average,
@@ -319,7 +332,7 @@ private fun HistoryToggleRow(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun HistoryRow(entry: TodayHistoryEntry) {
+private fun HistoryRow(entry: TodayHistoryEntry, definitions: List<MetricDefinition>?) {
     val colors = PulseTheme.colors
     val type = PulseTheme.type
 
@@ -331,9 +344,15 @@ private fun HistoryRow(entry: TodayHistoryEntry) {
 
     val summaryText = when (entry) {
         is TodayHistoryEntry.CheckIn -> buildList {
-            entry.mood?.let { add("Mood $it") }
-            entry.energy?.let { add("Energy $it") }
-            entry.libido?.let { add("Libido $it") }
+            definitions?.definitionFor(Metric.MOOD)?.let { definition ->
+                entry.mood?.let { add("${definition.name} $it") }
+            }
+            definitions?.definitionFor(Metric.ENERGY)?.let { definition ->
+                entry.energy?.let { add("${definition.name} $it") }
+            }
+            definitions?.definitionFor(Metric.LIBIDO)?.let { definition ->
+                entry.libido?.let { add("${definition.name} $it") }
+            }
         }.joinToString(" · ")
 
         is TodayHistoryEntry.Event -> entry.eventTypeName
