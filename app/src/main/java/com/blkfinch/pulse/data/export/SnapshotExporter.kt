@@ -17,7 +17,7 @@ sealed interface SnapshotExportResult {
 }
 
 /**
- * Reads one transactional snapshot and writes the five-member archive.
+ * Reads one transactional snapshot and writes the six-member archive.
  *
  * The whole export runs on [ioDispatcher], so opening the destination, serializing, compressing,
  * writing and closing never run on the caller's thread (the UI). The exporter is the single owner

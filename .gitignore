@@ -24,3 +24,8 @@ pulse-*.zip
 !docs/examples/pulse-v1/events.csv
 !docs/examples/pulse-v1/event_types.csv
 !docs/examples/pulse-v1/backup.json
+!docs/examples/pulse-v2/manifest.json
+!docs/examples/pulse-v2/checkins.csv
+!docs/examples/pulse-v2/events.csv
+!docs/examples/pulse-v2/event_types.csv
+!docs/examples/pulse-v2/backup.json

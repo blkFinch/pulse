@@ -6,6 +6,9 @@ import com.blkfinch.pulse.data.EventTypeEntity
 import com.blkfinch.pulse.data.QuietHours
 import com.blkfinch.pulse.data.RecordedObservation
 import com.blkfinch.pulse.data.ReminderSettings
+import com.blkfinch.pulse.domain.DefaultMetricCatalog
+import com.blkfinch.pulse.domain.Metric
+import com.blkfinch.pulse.domain.MetricDefinition
 import com.blkfinch.pulse.domain.ObservationTime
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -16,29 +19,33 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.util.zip.ZipInputStream
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Verifies the archive as a whole: the five members, the manifest row counts and field
- * preservation, using an independent JSON reader and CSV reader.
+ * Verifies the archive as a whole: the six members, the manifest row counts, metric definitions
+ * and field preservation, using an independent JSON reader and CSV reader.
  */
 class SnapshotExportTest {
     private val zone = ZoneId.of("America/Chicago")
 
     @Test
-    fun archiveHasFiveEntriesAndManifestMatchesCsvRowCounts() {
+    fun archiveHasSixEntriesAndManifestMatchesCsvRowCounts() {
         val snapshot = snapshot()
         val entries = writeAndRead(snapshot)
 
         assertEquals(
-            setOf("manifest.json", "checkins.csv", "events.csv", "event_types.csv", "backup.json"),
+            setOf(
+                "manifest.json", "checkins.csv", "events.csv", "event_types.csv",
+                "metric_definitions.csv", "backup.json",
+            ),
             entries.keys,
         )
 
         val manifest = asMap(parseJson(entries.getValue("manifest.json")))
-        assertEquals(1L, (manifest["format_version"] as Number).toLong())
+        assertEquals(2L, (manifest["format_version"] as Number).toLong())
         assertEquals(true, manifest["full_snapshot"])
         assertEquals("2026-03-12T00:00:00.000Z", manifest["exported_at_utc"])
 
@@ -46,10 +53,76 @@ class SnapshotExportTest {
         assertEquals(snapshot.checkIns.size.toLong(), (counts["checkins"] as Number).toLong())
         assertEquals(snapshot.events.size.toLong(), (counts["events"] as Number).toLong())
         assertEquals(snapshot.eventTypes.size.toLong(), (counts["event_types"] as Number).toLong())
+        assertEquals(snapshot.metricDefinitions.size.toLong(), (counts["metric_definitions"] as Number).toLong())
+        assertEquals(3L, (counts["metric_definitions"] as Number).toLong())
 
         assertEquals(snapshot.checkIns.size, dataRowCount(entries.getValue("checkins.csv")))
         assertEquals(snapshot.events.size, dataRowCount(entries.getValue("events.csv")))
         assertEquals(snapshot.eventTypes.size, dataRowCount(entries.getValue("event_types.csv")))
+        assertEquals(snapshot.metricDefinitions.size, dataRowCount(entries.getValue("metric_definitions.csv")))
+    }
+
+    @Test
+    fun metricDefinitionsAppearInCsvAndJsonInSlotOrderAndAgree() {
+        val pain = MetricDefinition(
+            metric = Metric.LIBIDO,
+            name = "Pain, \"peak\"",
+            descriptors = listOf("None", "Mild, \"soft\"", "Mod\u00e9r\u00e9 \u2713", "Severe", "\u00c9xtr\u00eame"),
+        )
+        val definitions = listOf(
+            DefaultMetricCatalog.forMetric(Metric.MOOD),
+            DefaultMetricCatalog.forMetric(Metric.ENERGY),
+            pain,
+        )
+        val snapshot = snapshot(
+            checkIns = listOf(
+                checkIn("c-1", "2026-03-10T14:00:00.123Z", mood = 1, energy = null, libido = 4),
+                checkIn("c-2", "2026-03-10T15:00:00.123Z", mood = null, energy = 3, libido = null),
+            ),
+            metricDefinitions = definitions,
+        )
+        val entries = writeAndRead(snapshot)
+
+        val csvRows = parseCsv(entries.getValue("metric_definitions.csv"))
+        assertEquals(
+            listOf("metric_id", "name", "score_1", "score_2", "score_3", "score_4", "score_5"),
+            csvRows.first(),
+        )
+        assertEquals(listOf("mood", "energy", "libido"), csvRows.drop(1).map { it[0] })
+        assertEquals(
+            listOf("libido", "Pain, \"peak\"", "None", "Mild, \"soft\"", "Mod\u00e9r\u00e9 \u2713", "Severe", "\u00c9xtr\u00eame"),
+            csvRows.drop(1)[2],
+        )
+
+        val backup = asMap(parseJson(entries.getValue("backup.json")))
+        assertEquals(2L, (backup["format_version"] as Number).toLong())
+        val jsonDefinitions = asList(backup["metric_definitions"]).map(::asMap)
+        assertEquals(listOf("mood", "energy", "libido"), jsonDefinitions.map { it["metric_id"] })
+        assertEquals(
+            definitions.map { definition ->
+                listOf(definition.metric.wireKey, definition.name) + definition.descriptors
+            },
+            jsonDefinitions.map { definition ->
+                listOf(definition["metric_id"] as String, definition["name"] as String) +
+                    asList(definition["descriptors"]).map { it as String }
+            },
+        )
+        assertEquals(csvRows.drop(1), jsonDefinitions.map { definition ->
+            listOf(definition["metric_id"] as String, definition["name"] as String) +
+                asList(definition["descriptors"]).map { it as String }
+        })
+
+        // Join a historical libido=4 to Pain/Severe using only the archive contents.
+        val checkInHeader = parseCsv(entries.getValue("checkins.csv")).first()
+        val parsedCheckIns = parseCsv(entries.getValue("checkins.csv")).drop(1)
+        val libidoIndex = checkInHeader.indexOf("libido")
+        val definitionHeader = csvRows.first()
+        val libidoDefinition = csvRows.drop(1).single { it[definitionHeader.indexOf("metric_id")] == "libido" }
+        fun descriptor(score: Int): String = libidoDefinition[definitionHeader.indexOf("score_$score")]
+        assertEquals("4", parsedCheckIns[0][libidoIndex])
+        assertEquals("Severe", descriptor(parsedCheckIns[0][libidoIndex].toInt()))
+        assertEquals("", parsedCheckIns[1][libidoIndex])
+        assertEquals("Pain, \"peak\"", libidoDefinition[definitionHeader.indexOf("name")])
     }
 
     @Test
@@ -57,7 +130,7 @@ class SnapshotExportTest {
         val snapshot = snapshot(settings = settingsWithQuietHours())
         val backup = asMap(parseJson(writeAndRead(snapshot).getValue("backup.json")))
 
-        assertEquals(1L, (backup["format_version"] as Number).toLong())
+        assertEquals(2L, (backup["format_version"] as Number).toLong())
 
         val checkIn = asMap(asList(backup["checkins"]).first())
         assertEquals("c-1", checkIn["id"])
@@ -80,6 +153,17 @@ class SnapshotExportTest {
         val archivedType = asList(backup["event_types"]).map { asMap(it) }.single { it["id"] == "t-nap" }
         assertEquals(true, archivedType["archived"])
 
+        val definitions = asList(backup["metric_definitions"]).map(::asMap)
+        assertEquals(listOf("mood", "energy", "libido"), definitions.map { it["metric_id"] })
+        assertEquals(
+            DefaultMetricCatalog.definitions.map { it.name },
+            definitions.map { it["name"] },
+        )
+        assertEquals(
+            DefaultMetricCatalog.definitions.map { it.descriptors },
+            definitions.map { asList(it["descriptors"]) },
+        )
+
         val settings = asMap(backup["settings"])
         assertEquals(true, settings["enabled"])
         assertEquals(listOf("09:00", "12:00"), asList(settings["times"]))
@@ -90,9 +174,10 @@ class SnapshotExportTest {
     }
 
     @Test
-    fun publishedExampleMatchesTheDocumentedFormat() {
+    fun publishedV1ExampleRemainsTheFrozenVersionOneFormat() {
         val dir = File(repoRoot(), "docs/examples/pulse-v1")
         assertTrue("expected example directory at ${dir.path}", dir.isDirectory)
+        assertFalse(File(dir, "metric_definitions.csv").exists())
 
         val manifest = asMap(parseJson(File(dir, "manifest.json").readText()))
         assertEquals(1L, (manifest["format_version"] as Number).toLong())
@@ -104,6 +189,7 @@ class SnapshotExportTest {
         assertEquals((counts["checkins"] as Number).toLong(), dataRowCount(checkIns).toLong())
         assertEquals((counts["events"] as Number).toLong(), dataRowCount(events).toLong())
         assertEquals((counts["event_types"] as Number).toLong(), dataRowCount(types).toLong())
+        assertFalse(counts.containsKey("metric_definitions"))
 
         assertEquals(SnapshotCodec.checkInColumns, parseCsv(checkIns).first())
         assertEquals(SnapshotCodec.eventColumns, parseCsv(events).first())
@@ -113,11 +199,73 @@ class SnapshotExportTest {
         assertTrue(parseCsv(events).drop(1).all { it[6] in typeIds })
 
         val backup = asMap(parseJson(File(dir, "backup.json").readText()))
+        assertEquals(1L, (backup["format_version"] as Number).toLong())
         assertEquals(asList(backup["event_types"]).size, dataRowCount(types))
+        assertFalse(backup.containsKey("metric_definitions"))
         assertTrue(backup.containsKey("settings"))
     }
 
-    private fun writeAndRead(snapshot: SnapshotV1): Map<String, String> {
+    @Test
+    fun publishedV2ExampleJoinsHistoricalLibidoToPainSevereAndKeepsSkippedValue() {
+        val dir = File(repoRoot(), "docs/examples/pulse-v2")
+        assertTrue("expected example directory at ${dir.path}", dir.isDirectory)
+
+        val manifest = asMap(parseJson(File(dir, "manifest.json").readText()))
+        assertEquals(2L, (manifest["format_version"] as Number).toLong())
+        val counts = asMap(manifest["row_counts"])
+        val checkInsText = File(dir, "checkins.csv").readText()
+        val eventsText = File(dir, "events.csv").readText()
+        val typesText = File(dir, "event_types.csv").readText()
+        val definitionsText = File(dir, "metric_definitions.csv").readText()
+        assertEquals((counts["checkins"] as Number).toLong(), dataRowCount(checkInsText).toLong())
+        assertEquals((counts["events"] as Number).toLong(), dataRowCount(eventsText).toLong())
+        assertEquals((counts["event_types"] as Number).toLong(), dataRowCount(typesText).toLong())
+        assertEquals((counts["metric_definitions"] as Number).toLong(), dataRowCount(definitionsText).toLong())
+        assertEquals(3L, (counts["metric_definitions"] as Number).toLong())
+
+        assertEquals(SnapshotCodec.checkInColumns, parseCsv(checkInsText).first())
+        assertEquals(SnapshotCodec.eventColumns, parseCsv(eventsText).first())
+        assertEquals(SnapshotCodec.eventTypeColumns, parseCsv(typesText).first())
+        assertEquals(SnapshotCodec.metricDefinitionColumns, parseCsv(definitionsText).first())
+
+        val definitionRows = parseCsv(definitionsText).drop(1)
+        assertEquals(listOf("mood", "energy", "libido"), definitionRows.map { it[0] })
+        val libidoRow = definitionRows.single { it[0] == "libido" }
+        assertEquals("Pain", libidoRow[1])
+        assertEquals(listOf("None", "Mild", "Moderate", "Severe", "Extreme"), libidoRow.drop(2))
+
+        val checkInHeader = parseCsv(checkInsText).first()
+        val checkInRows = parseCsv(checkInsText).drop(1)
+        val libidoIndex = checkInHeader.indexOf("libido")
+        val scored = checkInRows.single { it[libidoIndex].isNotEmpty() }
+        val skipped = checkInRows.single { it[libidoIndex].isEmpty() }
+        assertEquals("4", scored[libidoIndex])
+        assertEquals("Severe", libidoRow[1 + scored[libidoIndex].toInt()])
+        assertEquals("", skipped[libidoIndex])
+        assertEquals("3", skipped[checkInHeader.indexOf("energy")])
+
+        val backup = asMap(parseJson(File(dir, "backup.json").readText()))
+        assertEquals(2L, (backup["format_version"] as Number).toLong())
+        val backupDefinitions = asList(backup["metric_definitions"]).map(::asMap)
+        assertEquals(
+            definitionRows.map { row -> listOf(row[0], row[1]) + row.drop(2) },
+            backupDefinitions.map { definition ->
+                listOf(definition["metric_id"] as String, definition["name"] as String) +
+                    asList(definition["descriptors"]).map { it as String }
+            },
+        )
+        assertEquals(
+            checkInRows.map { row -> row[libidoIndex] },
+            asList(backup["checkins"]).map { checkIn ->
+                val value = asMap(checkIn)["libido"]
+                value?.toString() ?: ""
+            },
+        )
+        val typeIds = parseCsv(typesText).drop(1).map { it[0] }.toSet()
+        assertTrue(parseCsv(eventsText).drop(1).all { it[6] in typeIds })
+    }
+
+    private fun writeAndRead(snapshot: SnapshotV2): Map<String, String> {
         val bytes = ByteArrayOutputStream()
         SnapshotCodec.writeArchive(snapshot, bytes)
         val entries = mutableMapOf<String, String>()
@@ -139,14 +287,21 @@ class SnapshotExportTest {
         quietHours = QuietHours(LocalTime.of(12, 10), LocalTime.of(13, 0)),
     )
 
-    private fun snapshot(settings: ReminderSettings = ReminderSettings()): SnapshotV1 = SnapshotV1(
+    private fun snapshot(
+        settings: ReminderSettings = ReminderSettings(),
+        metricDefinitions: List<MetricDefinition> = DefaultMetricCatalog.definitions,
+        checkIns: List<CheckInEntity> = listOf(
+            checkIn("c-1", "2026-03-10T14:00:00.123Z", mood = 1, energy = null, libido = 4),
+        ),
+    ): SnapshotV2 = SnapshotV2(
         exportedAtUtc = Instant.parse("2026-03-12T00:00:00.000Z"),
-        checkIns = listOf(checkIn("c-1", "2026-03-10T14:00:00.123Z", mood = 1, energy = null, libido = 4)),
+        checkIns = checkIns,
         events = listOf(event("e-1", "2026-03-10T15:00:00.000Z", "t-meal", null)),
         eventTypes = listOf(
             eventType("t-meal", "Meal", 0, archived = false),
             eventType("t-nap", "Nap", 1, archived = true),
         ),
+        metricDefinitions = metricDefinitions,
         settings = settings,
     )
 
@@ -287,9 +442,9 @@ class SnapshotExportTest {
             val sb = StringBuilder()
             while (true) {
                 val ch = text[index++]
-                when {
-                    ch == '"' -> return sb.toString()
-                    ch == '\\' -> sb.append(readEscape())
+                when (ch) {
+                    '"' -> return sb.toString()
+                    '\\' -> sb.append(readEscape())
                     else -> sb.append(ch)
                 }
             }

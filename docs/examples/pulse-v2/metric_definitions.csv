@@ -1,0 +1,4 @@
+metric_id,name,score_1,score_2,score_3,score_4,score_5
+mood,Mood,Very low,Low,Neutral,Good,Excellent
+energy,Energy,Exhausted,Low,Moderate,High,Very high
+libido,Pain,None,Mild,Moderate,Severe,Extreme

@@ -1,0 +1,11 @@
+{
+  "format_version": 2,
+  "exported_at_utc": "2026-01-02T06:00:00.000Z",
+  "full_snapshot": true,
+  "row_counts": {
+    "checkins": 2,
+    "events": 1,
+    "event_types": 2,
+    "metric_definitions": 3
+  }
+}

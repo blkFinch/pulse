@@ -1,13 +1,17 @@
 package com.blkfinch.pulse.data.export
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabaseLockedException
+import android.database.sqlite.SQLiteException
 import android.os.Handler
 import android.os.Looper
 import androidx.room.withTransaction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.blkfinch.pulse.data.MetricDefinitionUpdateResult
 import com.blkfinch.pulse.data.PulseDatabase
 import com.blkfinch.pulse.data.PulseRepository
+import com.blkfinch.pulse.domain.Metric
 import com.blkfinch.pulse.test.SnapshotTestDocumentProvider
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -68,26 +72,37 @@ class SnapshotExporterTest {
     }
 
     @Test
-    fun writesAllFiveEntriesThroughTheDocumentProvider() = runBlocking {
+    fun writesAllSixEntriesThroughTheDocumentProvider() = runBlocking {
         val type = repository.observeEventTypes().first().first()
         repository.saveCheckIn(mood = 4, energy = null, libido = 3)
         repository.logEvent(type.id)
 
-        val uri = SnapshotTestDocumentProvider.documentUri("snapshot-five.zip")
+        val uri = SnapshotTestDocumentProvider.documentUri("snapshot-six.zip")
         val result = SnapshotExporter(repository, clock).exportTo(context.contentResolver, uri)
         assertTrue(result is SnapshotExportResult.Success)
-        assertTrue(SnapshotTestDocumentProvider.openedForWrite.contains("snapshot-five.zip"))
+        assertTrue(SnapshotTestDocumentProvider.openedForWrite.contains("snapshot-six.zip"))
 
         val stream = context.contentResolver.openInputStream(uri)
         assertNotNull(stream)
         val bytes = stream!!.use { it.readBytes() }
         val entries = readZip(bytes)
         assertEquals(
-            setOf("manifest.json", "checkins.csv", "events.csv", "event_types.csv", "backup.json"),
+            setOf(
+                "manifest.json", "checkins.csv", "events.csv", "event_types.csv",
+                "metric_definitions.csv", "backup.json",
+            ),
             entries.keys,
         )
-        assertTrue(entries.getValue("manifest.json").contains("\"checkins\": 1"))
-        assertTrue(entries.getValue("manifest.json").contains("\"events\": 1"))
+        val manifest = JSONObject(entries.getValue("manifest.json"))
+        assertEquals(2, manifest.getInt("format_version"))
+        val counts = manifest.getJSONObject("row_counts")
+        assertEquals(1, counts.getInt("checkins"))
+        assertEquals(1, counts.getInt("events"))
+        assertEquals(3, counts.getInt("metric_definitions"))
+        val definitionRows = parseCsv(entries.getValue("metric_definitions.csv"))
+        assertEquals(4, definitionRows.size)
+        assertEquals(listOf("mood", "energy", "libido"), definitionRows.drop(1).map { it[0] })
+        assertEquals(3, JSONObject(entries.getValue("backup.json")).getJSONArray("metric_definitions").length())
     }
 
     @Test
@@ -263,19 +278,30 @@ class SnapshotExporterTest {
             val checkInRows = parseCsv(entries.getValue("checkins.csv")).drop(1)
             val eventRows = parseCsv(entries.getValue("events.csv")).drop(1)
             val typeRows = parseCsv(entries.getValue("event_types.csv")).drop(1)
+            val definitionRows = parseCsv(entries.getValue("metric_definitions.csv")).drop(1)
 
             // The export is the pre-write snapshot: the concurrent row appears nowhere.
+            assertEquals(2, JSONObject(entries.getValue("manifest.json")).getInt("format_version"))
             assertEquals(1, counts.getInt("checkins"))
             assertEquals(1, counts.getInt("events"))
             assertEquals(6, counts.getInt("event_types"))
+            assertEquals(3, counts.getInt("metric_definitions"))
 
             // Counts agree across manifest.json, the CSVs and backup.json.
             assertEquals(counts.getInt("checkins"), checkInRows.size)
             assertEquals(counts.getInt("events"), eventRows.size)
             assertEquals(counts.getInt("event_types"), typeRows.size)
+            assertEquals(counts.getInt("metric_definitions"), definitionRows.size)
             assertEquals(counts.getInt("checkins"), backup.getJSONArray("checkins").length())
             assertEquals(counts.getInt("events"), backup.getJSONArray("events").length())
             assertEquals(counts.getInt("event_types"), backup.getJSONArray("event_types").length())
+            assertEquals(counts.getInt("metric_definitions"), backup.getJSONArray("metric_definitions").length())
+            assertEquals(
+                definitionRows.map { it[0] },
+                (0 until backup.getJSONArray("metric_definitions").length()).map { index ->
+                    backup.getJSONArray("metric_definitions").getJSONObject(index).getString("metric_id")
+                },
+            )
 
             // IDs agree between checkins.csv and backup.json.
             assertEquals(checkInRows.map { it[0] }.toSet(), backup.getJSONArray("checkins").ids())
@@ -292,6 +318,125 @@ class SnapshotExporterTest {
         } finally {
             writerDatabase.close()
         }
+    }
+
+    /**
+     * A concurrent definition edit attempted between table reads cannot interleave with the
+     * snapshot transaction. The archive therefore contains one coherent definition set in both the
+     * CSV and JSON representations, and a later edit is reflected coherently by the next export.
+     */
+    @Test
+    fun concurrentDefinitionEditBetweenTableReadsProducesCoherentSnapshot() = runBlocking {
+        val originalDefinitions = repository.observeMetricDefinitions().first()
+        val libido = originalDefinitions.single { it.metric == Metric.LIBIDO }
+        repository.saveCheckIn(mood = 4, energy = null, libido = null)
+
+        val writerDatabase = PulseDatabase.open(context, databaseName, clock)
+        try {
+            val writerRepository = PulseRepository(writerDatabase, clock) { chicago }
+            val readStarted = CompletableDeferred<Unit>()
+            val releaseRead = CompletableDeferred<Unit>()
+            val exporter = SnapshotExporter(
+                repository = repository,
+                clock = clock,
+                betweenTableReads = {
+                    // Runs inside the read transaction after the check-ins read and before the
+                    // events and definitions reads.
+                    readStarted.complete(Unit)
+                    releaseRead.await()
+                },
+            )
+
+            val sink = ByteArrayOutputStream()
+            val exportJob = launch(Dispatchers.IO) { exporter.exportTo(sink) }
+
+            withTimeout(30_000) {
+                readStarted.await()
+                val interleaved = runCatching {
+                    writerDatabase.withTransaction {
+                        writerRepository.updateMetricDefinition(
+                            metric = Metric.LIBIDO,
+                            expectedCurrent = libido,
+                            name = "Pain",
+                            descriptors = PAIN_DESCRIPTORS,
+                        )
+                    }
+                }
+                val failure = interleaved.exceptionOrNull()
+                assertTrue(
+                    "expected a SQLite lock/busy failure, but got $failure",
+                    failure.isSqliteLockFailure(),
+                )
+                releaseRead.complete(Unit)
+                exportJob.join()
+            }
+
+            val entries = readZip(sink.toByteArray())
+            val manifest = JSONObject(entries.getValue("manifest.json"))
+            assertEquals(2, manifest.getInt("format_version"))
+            val counts = manifest.getJSONObject("row_counts")
+            assertEquals(3, counts.getInt("metric_definitions"))
+
+            val definitionRows = parseCsv(entries.getValue("metric_definitions.csv"))
+            val header = definitionRows.first()
+            val rows = definitionRows.drop(1)
+            assertEquals(listOf("mood", "energy", "libido"), rows.map { it[0] })
+            assertEquals("Libido", rows.single { it[0] == "libido" }[header.indexOf("name")])
+            assertEquals(originalDefinitions.map { it.name }, rows.map { it[1] })
+
+            val backup = JSONObject(entries.getValue("backup.json"))
+            val backupDefinitions = backup.getJSONArray("metric_definitions")
+            assertEquals(counts.getInt("metric_definitions"), backupDefinitions.length())
+            assertEquals(
+                rows.map { row -> listOf(row[0], row[1]) + row.drop(2) },
+                (0 until backupDefinitions.length()).map { index ->
+                    val definition = backupDefinitions.getJSONObject(index)
+                    val descriptors = definition.getJSONArray("descriptors")
+                    listOf(
+                        definition.getString("metric_id"),
+                        definition.getString("name"),
+                    ) + (0 until descriptors.length()).map { descriptors.getString(it) }
+                },
+            )
+
+            // The blocked edit never landed; a later edit is reflected coherently by the next export.
+            assertEquals(originalDefinitions, repository.observeMetricDefinitions().first())
+            val updated = writerRepository.updateMetricDefinition(
+                metric = Metric.LIBIDO,
+                expectedCurrent = libido,
+                name = "Pain",
+                descriptors = PAIN_DESCRIPTORS,
+            )
+            assertTrue(updated is MetricDefinitionUpdateResult.Updated)
+            assertEquals(
+                "Pain",
+                repository.observeMetricDefinitions().first().single { it.metric == Metric.LIBIDO }.name,
+            )
+
+            val second = ByteArrayOutputStream()
+            assertTrue(SnapshotExporter(repository, clock).exportTo(second) is SnapshotExportResult.Success)
+            val secondEntries = readZip(second.toByteArray())
+            val secondRows = parseCsv(secondEntries.getValue("metric_definitions.csv")).drop(1)
+            val secondBackup = JSONObject(secondEntries.getValue("backup.json")).getJSONArray("metric_definitions")
+            assertEquals("Pain", secondRows.single { it[0] == "libido" }[1])
+            assertEquals(
+                "Pain",
+                (0 until secondBackup.length())
+                    .map { secondBackup.getJSONObject(it) }
+                    .single { it.getString("metric_id") == "libido" }
+                    .getString("name"),
+            )
+        } finally {
+            writerDatabase.close()
+        }
+    }
+
+    private fun Throwable?.isSqliteLockFailure(): Boolean = when (this) {
+        is SQLiteDatabaseLockedException -> true
+        is SQLiteException -> message.orEmpty().let { text ->
+            text.contains("locked", ignoreCase = true) || text.contains("busy", ignoreCase = true)
+        }
+        else -> false
     }
 
     private fun readZip(bytes: ByteArray): Map<String, String> {
@@ -327,6 +472,10 @@ class SnapshotExporterTest {
         override fun close() {
             closeCount++
         }
+    }
+
+    private companion object {
+        val PAIN_DESCRIPTORS = listOf("None", "Mild", "Moderate", "Severe", "Extreme")
     }
 
     /** Independent RFC 4180 reader for the instrumented check. */
