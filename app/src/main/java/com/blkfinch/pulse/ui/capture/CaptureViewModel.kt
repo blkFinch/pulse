@@ -8,8 +8,10 @@ import com.blkfinch.pulse.data.EventEntity
 import com.blkfinch.pulse.data.EventTypeEntity
 import com.blkfinch.pulse.data.PulseRepository
 import com.blkfinch.pulse.domain.Metric
+import com.blkfinch.pulse.domain.MetricDefinition
 import java.time.LocalTime
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -63,6 +65,7 @@ data class CaptureUiState(
     val undoInProgress: Boolean = false,
     val loggedEvent: LoggedEvent? = null,
     val eventFailure: EventFailure? = null,
+    val metricDefinitions: List<MetricDefinition>? = null,
 ) {
     val canEditRatings: Boolean get() = !isSaving && !shouldClose
     val canSave: Boolean get() = draft.hasSelection && canEditRatings
@@ -81,12 +84,23 @@ class CaptureViewModel(
     private val repository: PulseRepository? = null,
     private val eventWriter: (suspend (String) -> EventEntity)? = repository?.let { it::logEvent },
     private val eventDeleter: (suspend (String) -> Unit)? = repository?.let { it::deleteEvent },
+    metricDefinitionsFlow: Flow<List<MetricDefinition>>? = repository?.observeMetricDefinitions(),
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(CaptureUiState())
     val uiState: StateFlow<CaptureUiState> = _uiState.asStateFlow()
     val eventTypes: StateFlow<List<EventTypeEntity>> = repository?.observeEventTypes()
         ?.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
         ?: MutableStateFlow(emptyList())
+
+    init {
+        metricDefinitionsFlow?.let { flow ->
+            viewModelScope.launch {
+                flow.collect { definitions ->
+                    _uiState.update { it.copy(metricDefinitions = definitions) }
+                }
+            }
+        }
+    }
 
     fun retryEventFailure(failure: EventFailure) {
         when (failure) {

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -24,6 +25,7 @@ import com.blkfinch.pulse.R
 import com.blkfinch.pulse.data.DefaultEventTypes
 import com.blkfinch.pulse.data.PulseDatabase
 import com.blkfinch.pulse.data.PulseRepository
+import com.blkfinch.pulse.domain.DefaultMetricCatalog
 import com.blkfinch.pulse.domain.Metric
 import com.blkfinch.pulse.time.PulseClock
 import com.blkfinch.pulse.ui.PulseNav
@@ -38,6 +40,7 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.UUID
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -77,6 +80,7 @@ class CaptureScreenTest {
         val viewModel = CaptureViewModel(
             saver = CheckInSaver { m, e, l -> runBlocking { repository.saveCheckIn(m, e, l) } },
             closeOnSave = false,
+            metricDefinitionsFlow = flowOf(DefaultMetricCatalog.definitions),
         )
         compose.setContent {
             val state by viewModel.uiState.collectAsState()
@@ -91,11 +95,13 @@ class CaptureScreenTest {
             }
         }
 
+        waitForContentDescription("Mood, 4 of 5, Good")
         val rootBounds = compose.onRoot().fetchSemanticsNode().boundsInRoot
         fun ratingBounds(selectedMood: Int? = null) = Metric.entries.map { metric ->
+            val definition = DefaultMetricCatalog.forMetric(metric)
             val bounds = (1..5).map { score ->
                 val selection = if (metric == Metric.MOOD && score == selectedMood) ", selected" else ""
-                val description = "${metric.label}, $score of 5, ${metric.descriptorFor(score)}$selection"
+                val description = "${definition.name}, $score of 5, ${definition.descriptorFor(score)}$selection"
                 compose.onNodeWithContentDescription(description).fetchSemanticsNode().boundsInRoot
             }
             assertEquals(rootBounds.left, bounds.first().left, 1f)
@@ -151,6 +157,7 @@ class CaptureScreenTest {
         val viewModel = CaptureViewModel(
             saver = CheckInSaver { _, _, _ -> error("Unexpected save") },
             closeOnSave = true,
+            metricDefinitionsFlow = flowOf(DefaultMetricCatalog.definitions),
         )
         compose.setContent {
             DedicatedCapture(pulseClock, viewModel) { error("Unexpected close") }
@@ -194,6 +201,7 @@ class CaptureScreenTest {
 
     private fun selectAndAdvance(source: AdvancingClock, before: String, after: String) {
         compose.onNodeWithText(before).assertExists()
+        waitForContentDescription("Mood, 4 of 5, Good")
         compose.onNodeWithContentDescription("Mood, 4 of 5, Good").performClick()
         source.advanceMinutes(15)
         waitForText(after)
@@ -205,6 +213,12 @@ class CaptureScreenTest {
     private fun waitForText(text: String) {
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun waitForContentDescription(description: String) {
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
         }
     }
 
@@ -225,6 +239,7 @@ class CaptureScreenTest {
         val captureViewModel = CaptureViewModel(
             saver = CheckInSaver { m, e, l -> repository.saveCheckIn(m, e, l) },
             closeOnSave = false,
+            metricDefinitionsFlow = flowOf(DefaultMetricCatalog.definitions),
         )
         compose.setContent {
             val todayState by todayViewModel.uiState.collectAsState()
@@ -243,6 +258,7 @@ class CaptureScreenTest {
         }
 
         compose.onNodeWithText(context.getString(R.string.today_empty)).assertIsDisplayed()
+        waitForContentDescription("Mood, 4 of 5, Good")
         compose.onNodeWithContentDescription("Mood, 4 of 5, Good").performClick()
         compose.onNodeWithContentDescription("Energy, 2 of 5, Low").performClick()
         compose.onNodeWithContentDescription("Libido, 3 of 5, Moderate").performClick()
@@ -276,6 +292,7 @@ class CaptureScreenTest {
         val captureViewModel = CaptureViewModel(
             saver = CheckInSaver { m, e, l -> repository.saveCheckIn(m, e, l) },
             closeOnSave = false,
+            metricDefinitionsFlow = flowOf(DefaultMetricCatalog.definitions),
         )
         compose.setContent {
             val todayState by todayViewModel.uiState.collectAsState()

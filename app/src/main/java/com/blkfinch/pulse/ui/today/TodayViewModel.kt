@@ -8,6 +8,7 @@ import com.blkfinch.pulse.data.EventEntity
 import com.blkfinch.pulse.data.EventTypeEntity
 import com.blkfinch.pulse.data.PulseRepository
 import com.blkfinch.pulse.domain.DailyAggregation
+import com.blkfinch.pulse.domain.MetricDefinition
 import com.blkfinch.pulse.time.PulseClock
 import java.time.Instant
 import java.time.LocalDate
@@ -60,6 +61,7 @@ data class TodayUiState(
     val checkInsOldestFirst: List<CheckInEntity> = emptyList(),
     val historyOldestFirst: List<TodayHistoryEntry> = emptyList(),
     val isHistoryExpanded: Boolean = false,
+    val metricDefinitions: List<MetricDefinition>? = null,
 ) {
     val latestCheckInTime: LocalTime?
         get() = checkInsOldestFirst.lastOrNull()?.observation?.localTime
@@ -79,20 +81,25 @@ class TodayViewModel(
         .map { it.date }
         .distinctUntilChanged()
         .flatMapLatest { date ->
+            val metadata = combine(
+                repository.observeEventTypes(),
+                repository.observeMetricDefinitions(),
+            ) { eventTypes, definitions -> eventTypes to definitions }
             combine(
                 repository.observeCheckIns(date),
                 repository.observeEvents(date),
-                repository.observeEventTypes(),
+                metadata,
                 historyExpanded,
                 pulseClock.moment.filter { it.date == date },
-            ) { checkIns, events, eventTypes, expanded, moment ->
+            ) { checkIns, events, metadata, expanded, moment ->
                 buildTodayUiState(
                     date = date,
                     currentTime = moment.time,
                     checkIns = checkIns,
                     events = events,
-                    eventTypes = eventTypes,
+                    eventTypes = metadata.first,
                     expanded = expanded,
+                    metricDefinitions = metadata.second,
                 )
             }
         }
@@ -125,6 +132,7 @@ class TodayViewModel(
             events: List<EventEntity>,
             eventTypes: List<EventTypeEntity>,
             expanded: Boolean,
+            metricDefinitions: List<MetricDefinition>? = null,
         ): TodayUiState {
             val orderedCheckIns = checkIns.sortedWith(
                 compareBy<CheckInEntity>({ it.observation.instant }, { it.id }),
@@ -183,6 +191,7 @@ class TodayViewModel(
                 checkInsOldestFirst = orderedCheckIns,
                 historyOldestFirst = history,
                 isHistoryExpanded = expanded,
+                metricDefinitions = metricDefinitions,
             )
         }
 

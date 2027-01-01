@@ -30,6 +30,9 @@ data class MetricDefinition(
  * This catalog is the source of truth for fresh installs, the 2→3 seed and slot resets. It is
  * never rewritten after seeding.
  */
+fun List<MetricDefinition>.definitionFor(metric: Metric): MetricDefinition? =
+    firstOrNull { it.metric == metric }
+
 object DefaultMetricCatalog {
     val definitions: List<MetricDefinition> = listOf(
         MetricDefinition(
