@@ -1,6 +1,7 @@
 <resources>
     <string name="app_name">Pulse</string>
     <string name="today_title">Today</string>
+    <string name="year_title">Year</string>
     <string name="today_empty">No check-ins today</string>
     <string name="daily_averages_label">Daily averages</string>
     <string name="save_check_in">SAVE CHECK-IN</string>
