@@ -340,10 +340,10 @@ class CaptureEventTest {
         waitForTag(mealKey)
         waitForTag(lbrpKey)
         compose.waitUntil(timeoutMillis = 5_000) {
-            val lbrpBounds = compose.onNodeWithTag(lbrpKey).fetchSemanticsNode().boundsInRoot
-            val mealBounds = compose.onNodeWithTag(mealKey).fetchSemanticsNode().boundsInRoot
-            lbrpBounds.top < mealBounds.top ||
-                (lbrpBounds.top == mealBounds.top && lbrpBounds.left < mealBounds.left)
+            val lbrpPosition = compose.onNodeWithTag(lbrpKey).fetchSemanticsNode().positionInRoot
+            val mealPosition = compose.onNodeWithTag(mealKey).fetchSemanticsNode().positionInRoot
+            lbrpPosition.y < mealPosition.y ||
+                (lbrpPosition.y == mealPosition.y && lbrpPosition.x < mealPosition.x)
         }
 
         // Archive the custom type via Settings; its ID and history remain.
