@@ -109,7 +109,7 @@ class YearScreenTest {
     fun tapDateCellAndFullSizeOpenDayTriggerOpenAction() {
         val opened = AtomicReference<LocalDate?>(null)
         val source = FakeYearDataSource()
-        launchYear(source) { opened.set(it) }
+        launchYear(source) { date, _ -> opened.set(date) }
 
         waitForTag("year-layout-compact")
         compose.onNodeWithTag("year-layout-compact").performClick()
@@ -238,7 +238,7 @@ class YearScreenTest {
 
     private fun launchYear(
         source: YearDataSource,
-        onOpenDay: (LocalDate) -> Unit = {},
+        onOpenDay: (LocalDate, String?) -> Unit = { _, _ -> },
     ) {
         compose.setContent {
             PulseTheme {
@@ -278,7 +278,7 @@ class YearScreenTest {
     private fun YearHarness(
         source: YearDataSource,
         today: LocalDate,
-        onOpenDay: (LocalDate) -> Unit,
+        onOpenDay: (LocalDate, String?) -> Unit,
     ) {
         val todayFlow = remember(today) { MutableStateFlow(today) }
         val viewModel = remember(source, today) { YearViewModel(source, todayFlow, today) }

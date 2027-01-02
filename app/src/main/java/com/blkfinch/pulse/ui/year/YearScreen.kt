@@ -61,7 +61,7 @@ fun YearScreen(
     onSelectDate: (LocalDate) -> Unit,
     onPreviousDay: () -> Unit,
     onNextDay: () -> Unit,
-    onOpenDay: (LocalDate) -> Unit,
+    onOpenDay: (LocalDate, String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = PulseTheme.colors
@@ -436,7 +436,7 @@ private fun LegendItem(
 private fun MonthsGrid(
     state: YearUiState,
     onSelectDate: (LocalDate) -> Unit,
-    onOpenDay: (LocalDate) -> Unit,
+    onOpenDay: (LocalDate, String?) -> Unit,
 ) {
     val colors = PulseTheme.colors
     val dimens = PulseTheme.dimens
@@ -524,7 +524,7 @@ private fun MonthsGrid(
 private fun CompactGrid(
     state: YearUiState,
     onSelectDate: (LocalDate) -> Unit,
-    onOpenDay: (LocalDate) -> Unit,
+    onOpenDay: (LocalDate, String?) -> Unit,
 ) {
     val dimens = PulseTheme.dimens
     val gap = dimens.pixelGap
@@ -572,7 +572,7 @@ private fun YearDayCell(
     date: LocalDate,
     state: YearUiState,
     onSelectDate: (LocalDate) -> Unit,
-    onOpenDay: (LocalDate) -> Unit,
+    onOpenDay: (LocalDate, String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = PulseTheme.colors
@@ -593,7 +593,7 @@ private fun YearDayCell(
             .testTag("year-cell-$date")
             .clickable(role = Role.Button, onClickLabel = "Open day") {
                 onSelectDate(date)
-                onOpenDay(date)
+                onOpenDay(date, state.selectedEventTypeId.takeIf { state.mode == YearMode.EVENTS })
             }
             .semantics { contentDescription = state.dayDescription(date) },
     ) {
@@ -615,7 +615,7 @@ private fun DateNavigationRow(
     state: YearUiState,
     onPreviousDay: () -> Unit,
     onNextDay: () -> Unit,
-    onOpenDay: (LocalDate) -> Unit,
+    onOpenDay: (LocalDate, String?) -> Unit,
 ) {
     val colors = PulseTheme.colors
     val type = PulseTheme.type
@@ -647,7 +647,7 @@ private fun DateNavigationRow(
             label = "OPEN DAY",
             description = "Open day",
             tag = "year-open-day",
-            onClick = { onOpenDay(state.selectedDate) },
+            onClick = { onOpenDay(state.selectedDate, state.selectedEventTypeId.takeIf { state.mode == YearMode.EVENTS }) },
         )
     }
 }
