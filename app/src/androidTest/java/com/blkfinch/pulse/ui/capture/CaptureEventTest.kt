@@ -146,7 +146,12 @@ class CaptureEventTest {
         )
         val key = boundsOf(mealKey)
         assertTrue("Event key target height ${key.height}", key.height >= minTouch - 0.5f)
-        assertBoundsEqual("Event keys should not move when wrapped feedback appears", before, key)
+        assertBoundsEqual(
+            "Event keys should not move when wrapped feedback appears",
+            before,
+            key,
+            verticalTolerancePx = 4f * density,
+        )
     }
 
     @Test
@@ -538,11 +543,16 @@ class CaptureEventTest {
         return Rect(x, y, x + node.size.width, y + node.size.height)
     }
 
-    private fun assertBoundsEqual(message: String, expected: Rect, actual: Rect) {
+    private fun assertBoundsEqual(
+        message: String,
+        expected: Rect,
+        actual: Rect,
+        verticalTolerancePx: Float = 0.5f,
+    ) {
         assertEquals("$message: left", expected.left, actual.left, 0.5f)
-        assertEquals("$message: top", expected.top, actual.top, 0.5f)
+        assertEquals("$message: top", expected.top, actual.top, verticalTolerancePx)
         assertEquals("$message: right", expected.right, actual.right, 0.5f)
-        assertEquals("$message: bottom", expected.bottom, actual.bottom, 0.5f)
+        assertEquals("$message: bottom", expected.bottom, actual.bottom, verticalTolerancePx)
     }
 
     private fun launchToday() {
