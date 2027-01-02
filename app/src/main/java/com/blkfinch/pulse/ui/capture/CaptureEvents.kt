@@ -1,6 +1,7 @@
 package com.blkfinch.pulse.ui.capture
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -20,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -45,6 +47,7 @@ internal fun CaptureEvents(
     val canStartEventAction = enabled && !state.shouldClose
     val colors = PulseTheme.colors
     val minTouch = PulseTheme.dimens.minTouch
+    val accessibilityManager = LocalAccessibilityManager.current
 
     Column(
         modifier = Modifier
@@ -58,39 +61,41 @@ internal fun CaptureEvents(
                 Text("Manage")
             }
         }
-        state.loggedEvent?.let { event ->
-            LaunchedEffect(event.id) {
-                delay(5000.milliseconds)
-                viewModel.dismissEventFeedback(event.id)
-            }
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                itemVerticalAlignment = Alignment.CenterVertically,) {
-                Text(
-                    "${event.name} logged · ${event.time.format(EVENT_TIME_FORMAT)}",
-                    style = PulseTheme.type.secondary,
-                    color = colors.textPrimary,
-
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-                Button(
-                    onClick = { viewModel.undoEvent(event) },
-                    enabled = canStartEventAction && !state.undoInProgress,
-                    shape = MaterialTheme.shapes.small,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.primaryAction,
-                        contentColor = colors.textInverse,
-                    ),
-                    contentPadding = PaddingValues(
-                        horizontal = 12.dp,
-                        vertical = 4.dp,
-                    ),
-                    modifier = Modifier
-                        .heightIn(min = minTouch)
-                        .testTag("undo-event"),
+        Box(modifier = Modifier.fillMaxWidth().heightIn(min = minTouch * 2)) {
+            state.loggedEvent?.let { event ->
+                LaunchedEffect(event.id) {
+                    val timeout = accessibilityManager?.calculateRecommendedTimeoutMillis(
+                        5_000L,
+                        containsText = true,
+                        containsControls = true,
+                    ) ?: 5_000L
+                    delay(timeout.milliseconds)
+                    viewModel.dismissEventFeedback(event.id)
+                }
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("UNDO", style = PulseTheme.type.section)
+                    Text(
+                        "${event.name} logged · ${event.time.format(EVENT_TIME_FORMAT)}",
+                        style = PulseTheme.type.secondary,
+                        color = colors.textPrimary,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                    Button(
+                        onClick = { viewModel.undoEvent(event) },
+                        enabled = canStartEventAction && !state.undoInProgress,
+                        shape = MaterialTheme.shapes.small,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.primaryAction,
+                            contentColor = colors.textInverse,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.heightIn(min = minTouch).testTag("undo-event"),
+                    ) {
+                        Text("UNDO", style = PulseTheme.type.section)
+                    }
                 }
             }
         }
