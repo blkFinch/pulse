@@ -1,6 +1,5 @@
 package com.blkfinch.pulse.ui.year
 
-import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -11,7 +10,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import com.blkfinch.pulse.data.CheckInEntity
 import com.blkfinch.pulse.data.EventEntity
 import com.blkfinch.pulse.data.EventTypeEntity
@@ -19,15 +17,11 @@ import com.blkfinch.pulse.data.PulseDatabase
 import com.blkfinch.pulse.data.PulseRepository
 import com.blkfinch.pulse.data.RecordedObservation
 import com.blkfinch.pulse.domain.ObservationTime
-import com.blkfinch.pulse.time.PulseClock
-import com.blkfinch.pulse.ui.PulseNav
-import com.blkfinch.pulse.ui.theme.PulseTheme
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -45,17 +39,9 @@ class YearInspectTest {
 
     @Before
     fun setUp() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        database = PulseDatabase.open(context, "year-inspect-${UUID.randomUUID()}.db", Clock.fixed(now, zone))
-        repository = PulseRepository(database, Clock.fixed(now, zone)) { zone }
-        YearInspectActivity.content = {
-            PulseTheme { PulseNav(repository, PulseClock(Clock.fixed(now, zone)) { zone }) }
-        }
-    }
-
-    @After fun tearDown() {
-        YearInspectActivity.content = null
-        database.close()
+        database = compose.activity.database
+        repository = compose.activity.repository
+        database.clearAllTables()
     }
 
     @Test
@@ -201,15 +187,8 @@ class YearInspectTest {
     }
 
     private fun launch() {
-        setPulseContent()
         compose.onNodeWithTag("year-tab").performClick()
         waitForTag("year-mode-events")
-    }
-
-    private fun setPulseContent() {
-        compose.setContent {
-            PulseTheme { PulseNav(repository, PulseClock(Clock.fixed(now, zone)) { zone }) }
-        }
     }
 
     private fun openLbrpYear() {
