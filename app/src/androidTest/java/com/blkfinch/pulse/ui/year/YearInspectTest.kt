@@ -63,12 +63,14 @@ class YearInspectTest {
         waitForTag("year-grid-compact")
         assertEventTotals(days = "2 days", occurrences = "3")
         compose.onNodeWithTag("year-layout-months").performClick()
-        waitForTag("year-grid-compact")
+        waitForTag("year-grid-months")
         assertEventTotals(days = "2 days", occurrences = "3")
 
-        compose.onNodeWithTag("year-layout-compact").performClick()
-        waitForTag("year-grid-compact")
-        compose.onNodeWithTag("year-cell-2028-03-10").performScrollTo().performClick()
+        // Open March 10 from Months with full-size controls, not a tiny pixel target.
+        repeat(2) {
+            compose.onNodeWithTag("year-previous-day").performScrollTo().performClick()
+        }
+        compose.onNodeWithTag("year-open-day").performScrollTo().performClick()
         waitForTag("inspect-screen")
         compose.onNodeWithTag("inspect-summary-mood-value").assertTextEquals("3.0")
         compose.onNodeWithTag("inspect-summary-mood-count").assertTextEquals("2 samples")
@@ -78,10 +80,13 @@ class YearInspectTest {
         compose.onNodeWithText("10:00:00.000", substring = true).assertExists()
 
         compose.onNodeWithTag("inspect-back").performClick()
-        waitForTag("year-grid-compact")
-        compose.onNodeWithTag("year-cell-2028-03-10").assertIsDisplayed()
+        waitForTag("year-grid-months")
+        compose.onNodeWithTag("year-open-day").assertIsDisplayed()
+        compose.onNodeWithTag("year-selected-date").assertTextEquals("March 10, 2028")
         compose.onNodeWithTag("year-legend-title").assertTextEquals("LBRP")
 
+        compose.onNodeWithTag("year-layout-compact").performScrollTo().performClick()
+        waitForTag("year-grid-compact")
         compose.onNodeWithTag("year-cell-2028-03-11").performScrollTo().performClick()
         waitForTag("inspect-no-ratings")
         compose.onNodeWithTag("inspect-selected-event-summary")
@@ -130,15 +135,15 @@ class YearInspectTest {
         waitUntilTagText("year-legend-title", "PRACTICE")
         assertEventTotals(days = "2 days", occurrences = "3")
         compose.onNodeWithContentDescription("Practice, archived").assertExists()
-        compose.onNodeWithTag("year-layout-compact").performClick()
-        waitForTag("year-grid-compact")
-        compose.onNodeWithTag("year-cell-2028-03-11").performScrollTo().performClick()
+        compose.onNodeWithTag("year-previous-day").performScrollTo().performClick()
+        compose.onNodeWithTag("year-open-day").performScrollTo().performClick()
         waitForTag("inspect-selected-event-summary")
         compose.onNodeWithTag("inspect-selected-event-summary")
             .assertTextEquals("◆ Practice · 1 occurrence · 09:00:00.000 · Archived")
 
         compose.onNodeWithTag("inspect-back").performClick()
-        waitForTag("year-grid-compact")
+        waitForTag("year-grid-months")
+        compose.onNodeWithTag("year-open-day").assertIsDisplayed()
         runBlocking { repository.setEventTypeArchived(typeId, false) }
         compose.onNodeWithContentDescription("Practice, archived").assertDoesNotExist()
         compose.onNodeWithTag("year-event-$typeId").assertExists()
