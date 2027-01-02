@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -27,6 +28,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -103,7 +105,7 @@ class InspectViewModelTest {
         assertEquals(2, state.selectedEventCount)
         assertEquals(listOf("08:00:00.000", "08:00:00.000"), state.selectedEventTimes)
         assertEquals(3, state.entriesOldestFirst.size)
-        assertEquals(setOf(first.id, second.id, checkIn.id), state.entriesOldestFirst.map { it.id }.toSet())
+        assertEquals(listOf(checkIn.id, first.id, second.id), state.entriesOldestFirst.map { it.id })
         assertEquals("LBRP", state.selectedEventTypeName)
         assertTrue(state.selectedEventType!!.archived)
     }
@@ -126,13 +128,78 @@ class InspectViewModelTest {
         assertEquals(4, state.ratingSamples.single().score)
     }
 
-    private fun TestScope.observe(source: FakeInspectDataSource): InspectViewModel {
-        val vm = InspectViewModel(source, march10, lbrpId)
+    @Test
+    fun emptyDayAndDaySteppingAcrossYearBoundary() = runTest(dispatcher) {
+        val source = FakeInspectDataSource()
+        val vm = observe(source, initialDate = LocalDate.of(2028, 12, 31))
+
+        assertEquals(LocalDate.of(2028, 12, 31), vm.uiState.value.date)
+        assertTrue(vm.uiState.value.entriesOldestFirst.isEmpty())
+        assertNull(vm.uiState.value.aggregation.mood.mean)
+
+        vm.nextDay()
+        advanceUntilIdle()
+        assertEquals(LocalDate.of(2029, 1, 1), vm.uiState.value.date)
+
+        vm.previousDay()
+        advanceUntilIdle()
+        assertEquals(LocalDate.of(2028, 12, 31), vm.uiState.value.date)
+    }
+
+    @Test
+    fun ratingOnlyEditPreservesRecordedDateZoneOffsetAndInstant() = runTest(dispatcher) {
+        val source = FakeInspectDataSource()
+        val row = source.addCheckIn("2028-03-10T14:00:00Z", mood = 2, energy = null, libido = 4)
+        val vm = observe(source)
+        val original = row.observation
+
+        vm.editCheckIn(row.id, mood = 2, energy = null, libido = 5, local = null, offset = null)
+        advanceUntilIdle()
+
+        val updated = vm.uiState.value.checkIns.single()
+        assertEquals(original, updated.observation)
+        assertEquals(2, updated.mood)
+        assertNull(updated.energy)
+        assertEquals(5, updated.libido)
+    }
+
+    @Test
+    fun eventTimestampCorrectionMovesDatesAndRejectsGapOrAmbiguousOverlap() = runTest(dispatcher) {
+        val source = FakeInspectDataSource()
+        val event = source.addEvent("2028-03-10T14:00:00Z")
+        val vm = observe(source)
+
+        vm.editEventTime(event.id, LocalDateTime.of(2028, 3, 11, 9, 0), null)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.eventsOldestFirst.isEmpty())
+
+        vm.nextDay()
+        advanceUntilIdle()
+        val moved = vm.uiState.value.eventsOldestFirst.single()
+        assertEquals(LocalDate.of(2028, 3, 11), moved.observation.localDate)
+        assertEquals(9, moved.observation.localTime.hour)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { vm.editEventTime(event.id, LocalDateTime.of(2028, 3, 12, 2, 30), null) }
+        }
+        val repeated = LocalDateTime.of(2028, 11, 5, 1, 30)
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { vm.editEventTime(event.id, repeated, null) }
+        }
+        vm.editEventTime(event.id, repeated, ZoneOffset.ofHours(-5))
+        advanceUntilIdle()
+        assertEquals(repeated.toLocalTime(), source.events.value.single().observation.localTime)
+    }
+
+    private fun TestScope.observe(
+        source: FakeInspectDataSource,
+        initialDate: LocalDate = march10,
+    ): InspectViewModel {
+        val vm = InspectViewModel(source, initialDate, lbrpId)
         backgroundScope.launch { vm.uiState.collect {} }
         advanceUntilIdle()
         return vm
     }
-
     private class FakeInspectDataSource : InspectDataSource {
         val checkIns = MutableStateFlow<List<CheckInEntity>>(emptyList())
         val events = MutableStateFlow<List<EventEntity>>(emptyList())
@@ -161,10 +228,10 @@ class InspectViewModelTest {
             return row
         }
 
-        override fun observeCheckIns(date: LocalDate): Flow<List<CheckInEntity>> =
-            checkIns.map { rows -> rows.filter { it.observation.localDate == date } }
-        override fun observeEvents(date: LocalDate): Flow<List<EventEntity>> =
-            events.map { rows -> rows.filter { it.observation.localDate == date } }
+        override fun observeCheckIns(day: LocalDate): Flow<List<CheckInEntity>> =
+            checkIns.map { rows -> rows.filter { it.observation.localDate == day } }
+        override fun observeEvents(day: LocalDate): Flow<List<EventEntity>> =
+            events.map { rows -> rows.filter { it.observation.localDate == day } }
         override fun observeEventTypes(): Flow<List<EventTypeEntity>> = eventTypes
         override fun observeMetricDefinitions(): Flow<List<MetricDefinition>> = definitions
 

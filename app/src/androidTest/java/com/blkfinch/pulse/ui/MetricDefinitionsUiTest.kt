@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -150,12 +151,15 @@ class MetricDefinitionsUiTest {
         waitForText("Mood 2 · Pain 4")
 
         compose.onNodeWithText("Daily records").performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithTag("inspect-screen").fetchSemanticsNodes().isNotEmpty()
+        }
         waitForText("Mood 2 · Energy — · Pain 4")
-        compose.onNodeWithTag("checkin-${saved.id}-edit").performScrollTo().performClick()
+        compose.onNodeWithTag("inspect-checkin-${saved.id}-edit").performScrollTo().performClick()
         waitForText("Pain: 4")
-        compose.onNodeWithTag("records-libido-5").performScrollTo().performClick()
-        compose.onNodeWithTag("records-libido-5").assertIsSelected()
-        compose.onNodeWithTag("records-save-edit").performClick()
+        compose.onNodeWithTag("inspect-libido-5").performScrollTo().performClick()
+        compose.onNodeWithTag("inspect-libido-5").assertIsSelected()
+        compose.onNodeWithTag("inspect-save-edit").performClick()
         waitForText("Record updated")
 
         runBlocking {

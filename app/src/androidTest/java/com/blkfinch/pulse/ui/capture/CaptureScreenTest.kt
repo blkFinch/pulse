@@ -253,6 +253,7 @@ class CaptureScreenTest {
                     onClearRating = captureViewModel::clearRating,
                     onSave = captureViewModel::save,
                     onDismissSavedFeedback = captureViewModel::dismissSavedFeedback,
+                    onOpenDailyRecords = {},
                 )
             }
         }
@@ -306,6 +307,7 @@ class CaptureScreenTest {
                     onClearRating = captureViewModel::clearRating,
                     onSave = captureViewModel::save,
                     onDismissSavedFeedback = captureViewModel::dismissSavedFeedback,
+                    onOpenDailyRecords = {},
                 )
             }
         }

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,7 +47,6 @@ import com.blkfinch.pulse.ui.capture.CaptureViewModel
 import com.blkfinch.pulse.ui.events.ManageEventTypesScreen
 import com.blkfinch.pulse.ui.inspect.InspectScreen
 import com.blkfinch.pulse.ui.inspect.InspectViewModel
-import com.blkfinch.pulse.ui.records.DailyRecordsScreen
 import com.blkfinch.pulse.ui.settings.MetricsSettingsScreen
 import com.blkfinch.pulse.ui.settings.SettingsScreen
 import com.blkfinch.pulse.ui.theme.PulseTheme
@@ -95,17 +93,22 @@ internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
     var inspectEventTypeId by rememberSaveable { mutableStateOf<String?>(null) }
     var inspectNavigationId by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
     val backToToday = { destination = TodayDestination.Today }
+    val openInspect: (LocalDate, String?) -> Unit = { date, eventTypeId ->
+        inspectNavigationId += 1
+        inspectEventTypeId = eventTypeId
+        inspectDate = date.toString()
+    }
+    val closeInspect: () -> Unit = {
+        inspectDate = null
+        inspectEventTypeId = null
+    }
     BackHandler(destination != TodayDestination.Today || inspectDate != null) {
         if (inspectDate != null) {
-            inspectDate = null
-            inspectEventTypeId = null
-            selectedTab = MainTab.Year
+            closeInspect()
+        } else if (destination == TodayDestination.ManageEventTypes) {
+            destination = TodayDestination.Settings
         } else {
-            if (destination == TodayDestination.ManageEventTypes) {
-                destination = TodayDestination.Settings
-            } else {
-                backToToday()
-            }
+            backToToday()
         }
     }
 
@@ -117,11 +120,7 @@ internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
         )
         InspectScreen(
             viewModel = inspectViewModel,
-            onBack = {
-                inspectDate = null
-                inspectEventTypeId = null
-                selectedTab = MainTab.Year
-            },
+            onBack = closeInspect,
             onEventMutationSucceeded = captureViewModel::onEventMutationSucceeded,
         )
         return
@@ -132,15 +131,6 @@ internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
             ManageEventTypesScreen(
                 repository,
                 onBack = { destination = TodayDestination.Settings },
-            )
-            return
-        }
-        TodayDestination.DailyRecords -> {
-            DailyRecordsScreen(
-                repository,
-                todayState.date,
-                onBack = backToToday,
-                onEventMutationSucceeded = captureViewModel::onEventMutationSucceeded,
             )
             return
         }
@@ -256,17 +246,12 @@ internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
                 onClearRating = captureViewModel::clearRating,
                 onSave = captureViewModel::save,
                 onDismissSavedFeedback = captureViewModel::dismissSavedFeedback,
+                onOpenDailyRecords = { openInspect(todayState.date, null) },
                 eventContent = {
                     CaptureEvents(
                         state = captureState,
                         viewModel = captureViewModel,
                     )
-                    TextButton(
-                        onClick = { destination = TodayDestination.DailyRecords },
-                        modifier = Modifier
-                            .padding(horizontal = dimens.gutter)
-                            .heightIn(min = dimens.minTouch),
-                    ) { Text("Daily records") }
                 },
             )
 
@@ -282,11 +267,7 @@ internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
                     onSelectDate = yearViewModel::selectDate,
                     onPreviousDay = yearViewModel::previousDay,
                     onNextDay = yearViewModel::nextDay,
-                    onOpenDay = { date, eventTypeId ->
-                        inspectNavigationId += 1
-                        inspectEventTypeId = eventTypeId
-                        inspectDate = date.toString()
-                    },
+                    onOpenDay = { date, eventTypeId -> openInspect(date, eventTypeId) },
                 )
             }
         }
@@ -322,6 +303,6 @@ private fun TabButton(
     }
 }
 
-private enum class TodayDestination { Today, ManageEventTypes, DailyRecords, Settings, Metrics }
+private enum class TodayDestination { Today, ManageEventTypes, Settings, Metrics }
 
 private enum class MainTab { Today, Year }

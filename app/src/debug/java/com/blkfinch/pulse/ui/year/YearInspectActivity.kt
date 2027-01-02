@@ -1,5 +1,6 @@
 package com.blkfinch.pulse.ui.year
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -13,21 +14,38 @@ import java.time.Instant
 import java.time.ZoneId
 
 class YearInspectActivity : ComponentActivity() {
-    private lateinit var database: PulseDatabase
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val zone = ZoneId.of("America/Chicago")
-        val now = Instant.parse("2028-03-12T18:00:00Z")
-        database = PulseDatabase.open(this, "year-inspect-recreation.db", Clock.fixed(now, zone))
-        val repository = PulseRepository(database, Clock.fixed(now, zone)) { zone }
+        val repository = repositoryFor(applicationContext)
+        val pulseClock = PulseClock(clock) { zone }
         setContent {
-            PulseTheme { PulseNav(repository, PulseClock(Clock.fixed(now, zone)) { zone }) }
+            PulseTheme { PulseNav(repository, pulseClock) }
         }
     }
 
-    override fun onDestroy() {
-        database.close()
-        super.onDestroy()
+    companion object {
+        const val DATABASE_NAME = "year-inspect-recreation.db"
+        val zone: ZoneId = ZoneId.of("America/Chicago")
+        val now: Instant = Instant.parse("2028-03-12T18:00:00Z")
+        val clock: Clock = Clock.fixed(now, zone)
+        private var database: PulseDatabase? = null
+        private var repository: PulseRepository? = null
+
+        internal fun databaseFor(context: Context): PulseDatabase {
+            database?.let { return it }
+            return PulseDatabase.open(context.applicationContext, DATABASE_NAME, clock).also { database = it }
+        }
+
+        internal fun repositoryFor(context: Context): PulseRepository {
+            repository?.let { return it }
+            return PulseRepository(databaseFor(context), clock) { zone }.also { repository = it }
+        }
+
+        internal fun resetForTests(context: Context) {
+            database?.close()
+            database = null
+            repository = null
+            context.applicationContext.deleteDatabase(DATABASE_NAME)
+        }
     }
 }

@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -62,6 +63,7 @@ fun TodayScreen(
     onClearRating: (Metric) -> Unit,
     onSave: () -> Unit,
     onDismissSavedFeedback: () -> Unit,
+    onOpenDailyRecords: () -> Unit,
     modifier: Modifier = Modifier,
     eventContent: @Composable () -> Unit = {},
 ) {
@@ -105,13 +107,21 @@ fun TodayScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            HistoryToggleRow(
-                checkInCount = todayState.checkInsOldestFirst.size,
-                latestCheckInTime = todayState.latestCheckInTime,
-                hasHistory = todayState.hasHistory,
-                isExpanded = todayState.isHistoryExpanded,
-                onClick = onToggleHistory,
-            )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                HistoryToggleRow(
+                    checkInCount = todayState.checkInsOldestFirst.size,
+                    latestCheckInTime = todayState.latestCheckInTime,
+                    hasHistory = todayState.hasHistory,
+                    isExpanded = todayState.isHistoryExpanded,
+                    onClick = onToggleHistory,
+                )
+                DailyRecordsAction(onClick = onOpenDailyRecords)
+            }
         }
 
         Spacer(
@@ -244,6 +254,7 @@ private fun HistoryToggleRow(
     hasHistory: Boolean,
     isExpanded: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = PulseTheme.colors
     val dimens = PulseTheme.dimens
@@ -268,8 +279,7 @@ private fun HistoryToggleRow(
     val interaction = remember { MutableInteractionSource() }
     val isFocused by interaction.collectIsFocusedAsState()
 
-    val baseModifier = Modifier
-        .fillMaxWidth()
+    val baseModifier = modifier
         .heightIn(min = dimens.minTouch)
         .then(
             if (isFocused) {
@@ -327,6 +337,45 @@ private fun HistoryToggleRow(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun DailyRecordsAction(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = PulseTheme.colors
+    val dimens = PulseTheme.dimens
+    val type = PulseTheme.type
+    val interaction = remember { MutableInteractionSource() }
+    val isFocused by interaction.collectIsFocusedAsState()
+
+    Box(
+        modifier = modifier
+            .heightIn(min = dimens.minTouch)
+            .then(
+                if (isFocused) {
+                    Modifier.border(2.dp, colors.textPrimary)
+                } else {
+                    Modifier
+                },
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 4.dp, vertical = 12.dp)
+            .testTag("today-daily-records"),
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        Text(
+            text = "Daily records",
+            style = type.secondary,
+            color = colors.textPrimary,
+        )
     }
 }
 
