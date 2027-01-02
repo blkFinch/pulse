@@ -39,11 +39,10 @@ import kotlin.time.Duration.Companion.milliseconds
 internal fun CaptureEvents(
     state: CaptureUiState,
     viewModel: CaptureViewModel,
-    onManage: () -> Unit,
     enabled: Boolean = true,
 ) {
     val eventTypes by viewModel.eventTypes.collectAsStateWithLifecycle()
-    val activeTypes = eventTypes.filterNot { it.archived }
+    val activeTypes = eventTypes?.filterNot { it.archived }.orEmpty()
     val canStartEventAction = enabled && !state.shouldClose
     val colors = PulseTheme.colors
     val minTouch = PulseTheme.dimens.minTouch
@@ -55,12 +54,7 @@ internal fun CaptureEvents(
             .padding(horizontal = PulseTheme.dimens.gutter),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        FlowRow(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-            Text("EVENTS", style = PulseTheme.type.section, modifier = Modifier.padding(top = 16.dp))
-            TextButton(onClick = onManage, enabled = canStartEventAction, modifier = Modifier.heightIn(min = minTouch)) {
-                Text("Manage")
-            }
-        }
+        Text("EVENTS", style = PulseTheme.type.section, modifier = Modifier.padding(top = 16.dp))
         Box(modifier = Modifier.fillMaxWidth().heightIn(min = minTouch * 2)) {
             state.loggedEvent?.let { event ->
                 LaunchedEffect(event.id) {
@@ -117,62 +111,69 @@ internal fun CaptureEvents(
                 ) { Text("Dismiss") }
             }
         }
-        if (activeTypes.isEmpty() && eventTypes.isNotEmpty()) {
-            TextButton(onClick = onManage, enabled = canStartEventAction, modifier = Modifier.heightIn(min = minTouch)) {
-                Text("Add event type")
-            }
-        }
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val fontScale = LocalDensity.current.fontScale
-            val columns = when {
-                fontScale >= 1.6f || maxWidth < 240.dp ||
+        when {
+            eventTypes == null -> Text(
+                "Loading event types…",
+                style = PulseTheme.type.secondary,
+                color = colors.textSecondary,
+            )
+            activeTypes.isEmpty() -> Text(
+                "No active event types. Manage them in Settings → Event types.",
+                style = PulseTheme.type.secondary,
+                color = colors.textSecondary,
+            )
+            else -> BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val fontScale = LocalDensity.current.fontScale
+                val columns = when {
+                    fontScale >= 1.6f || maxWidth < 240.dp ||
                         activeTypes.any { it.displayName.length > 24 } -> 1
 
-                fontScale >= 1.2f || maxWidth < 320.dp ||
+                    fontScale >= 1.2f || maxWidth < 320.dp ||
                         activeTypes.any { it.displayName.length > 14 } -> 2
 
-                else -> 3
-            }
+                    else -> 3
+                }
 
-            val gap = 6.dp
+                val gap = 6.dp
 
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(gap),
-            ) {
-                activeTypes.chunked(columns).forEach { row ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(gap),
-                    ) {
-                        row.forEach { type ->
-                            Button(
-                                onClick = { viewModel.logEvent(type) },
-                                enabled = canStartEventAction,
-                                shape = MaterialTheme.shapes.small,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = colors.key,
-                                    contentColor = colors.textPrimary,
-                                ),
-                                contentPadding = PaddingValues(
-                                    horizontal = 4.dp,
-                                    vertical = 6.dp,
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = minTouch)
-                                    .testTag("capture-event-${type.id}"),
-                            ) {
-                                Text(
-                                    text = type.displayName,
-                                    textAlign = TextAlign.Center,
-                                    style = PulseTheme.type.event,
-                                )
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(gap),
+                ) {
+                    activeTypes.chunked(columns).forEach { row ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(gap),
+                        ) {
+                            row.forEach { type ->
+                                Button(
+                                    onClick = { viewModel.logEvent(type) },
+                                    enabled = canStartEventAction,
+                                    shape = MaterialTheme.shapes.small,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = colors.key,
+                                        contentColor = colors.textPrimary,
+                                    ),
+                                    contentPadding = PaddingValues(
+                                        horizontal = 4.dp,
+                                        vertical = 6.dp,
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = minTouch)
+                                        .testTag("capture-event-${type.id}"),
+                                ) {
+                                    Text(
+                                        text = type.displayName,
+                                        textAlign = TextAlign.Center,
+                                        style = PulseTheme.type.event,
+                                    )
+                                }
                             }
-                        }
 
-                        repeat(columns - row.size) {
-                            Spacer(modifier = Modifier.weight(1f))
+                            repeat(columns - row.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
                         }
                     }
                 }

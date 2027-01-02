@@ -11,17 +11,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.blkfinch.pulse.data.PulseRepository
 import com.blkfinch.pulse.time.PulseClock
 import com.blkfinch.pulse.time.PulseClockEffect
 import com.blkfinch.pulse.ui.capture.CaptureEvents
 import com.blkfinch.pulse.ui.capture.CaptureScreen
 import com.blkfinch.pulse.ui.capture.CaptureViewModel
-import com.blkfinch.pulse.ui.events.ManageEventTypesScreen
 import com.blkfinch.pulse.ui.theme.PulseTheme
 
 class CaptureActivity : ComponentActivity() {
@@ -38,7 +33,7 @@ class CaptureActivity : ComponentActivity() {
         )
         setContent {
             val app = application as PulseApplication
-            DedicatedCapture(app.pulseClock, viewModel, app.repository) { saved ->
+            DedicatedCapture(app.pulseClock, viewModel) { saved ->
                 setResult(if (saved) RESULT_OK else RESULT_CANCELED)
                 finish()
             }
@@ -50,7 +45,6 @@ class CaptureActivity : ComponentActivity() {
 internal fun DedicatedCapture(
     pulseClock: PulseClock,
     viewModel: CaptureViewModel,
-    repository: PulseRepository? = null,
     onClose: (saved: Boolean) -> Unit,
 ) {
     PulseClockEffect(pulseClock)
@@ -60,9 +54,7 @@ internal fun DedicatedCapture(
     val readyToClose = state.shouldClose && !writing && state.eventFailure == null
     val closeEnabled = !writing && !state.shouldClose
     val scrollState = rememberScrollState()
-    var managing by rememberSaveable { mutableStateOf(false) }
-    BackHandler(managing) { managing = false }
-    BackHandler(!closeEnabled && !managing) {}
+    BackHandler(!closeEnabled) {}
     LaunchedEffect(readyToClose) {
         if (readyToClose) {
             viewModel.onCloseHandled()
@@ -70,9 +62,7 @@ internal fun DedicatedCapture(
         }
     }
     PulseTheme {
-        if (managing && repository != null) {
-            ManageEventTypesScreen(repository, onBack = { managing = false })
-        } else CaptureScreen(
+        CaptureScreen(
             date = moment.date,
             currentTime = moment.time,
             state = state,
@@ -83,14 +73,11 @@ internal fun DedicatedCapture(
             closeEnabled = closeEnabled,
             scrollState = scrollState,
             eventContent = {
-                if (repository != null) {
-                    CaptureEvents(
-                        state = state,
-                        viewModel = viewModel,
-                        onManage = { managing = true },
-                        enabled = !state.isSaving,
-                    )
-                }
+                CaptureEvents(
+                    state = state,
+                    viewModel = viewModel,
+                    enabled = !state.isSaving,
+                )
             },
         )
     }

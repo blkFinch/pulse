@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -88,9 +89,10 @@ class CaptureViewModel(
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(CaptureUiState())
     val uiState: StateFlow<CaptureUiState> = _uiState.asStateFlow()
-    val eventTypes: StateFlow<List<EventTypeEntity>> = repository?.observeEventTypes()
-        ?.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-        ?: MutableStateFlow(emptyList())
+    val eventTypes: StateFlow<List<EventTypeEntity>?> = repository?.observeEventTypes()
+        ?.map<List<EventTypeEntity>, List<EventTypeEntity>?> { it }
+        ?.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        ?: MutableStateFlow<List<EventTypeEntity>?>(emptyList())
 
     init {
         metricDefinitionsFlow?.let { flow ->
