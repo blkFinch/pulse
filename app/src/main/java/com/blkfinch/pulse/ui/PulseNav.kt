@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -70,7 +69,6 @@ fun PulseNav() {
     PulseNav(application.repository, application.pulseClock)
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
     val todayViewModel: TodayViewModel = viewModel(
@@ -95,7 +93,7 @@ internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
     var selectedTab by rememberSaveable { mutableStateOf(MainTab.Today) }
     var inspectDate by rememberSaveable { mutableStateOf<String?>(null) }
     var inspectEventTypeId by rememberSaveable { mutableStateOf<String?>(null) }
-    var inspectNavigationId by rememberSaveable { mutableStateOf(0) }
+    var inspectNavigationId by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
     val backToToday = { destination = TodayDestination.Today }
     BackHandler(destination != TodayDestination.Today || inspectDate != null) {
         if (inspectDate != null) {
@@ -231,10 +229,15 @@ internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
             Spacer(
                 modifier = Modifier
                     .weight(1f)
-                    .height(dimens.ruleWidth)
-                    .background(colors.primaryAction),
             )
         }
+
+        Spacer(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(dimens.ruleWidth)
+                .background(colors.primaryAction),
+        )
 
         when (selectedTab) {
             MainTab.Today -> TodayScreen(
