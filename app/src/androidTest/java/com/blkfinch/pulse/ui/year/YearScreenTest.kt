@@ -89,7 +89,7 @@ class YearScreenTest {
 
         // Events mode also omits the title, key and totals in Compact.
         compose.onNodeWithTag("year-mode-events").performClick()
-        waitForTag("year-event-")
+        waitForTag("year-event-$firstTypeId")
         compose.onNodeWithTag("year-grid-compact").assertExists()
         assertLayoutToggle("Show months", "Compact")
         compose.onNodeWithTag("year-legend-title").assertDoesNotExist()
@@ -234,7 +234,7 @@ class YearScreenTest {
         waitForTag("year-legend-title")
         waitUntilTagText("year-legend-title", "MOOD")
         for (score in 1..5) {
-            compose.onNodeWithTag("year-legend-rating-").assertExists()
+            compose.onNodeWithTag("year-legend-rating-$score").assertExists()
         }
         compose.onNodeWithTag("year-legend-missing").assertExists()
         compose.onNodeWithTag("year-legend-future").assertExists()
@@ -244,11 +244,12 @@ class YearScreenTest {
         compose.onNodeWithTag("year-total-value").assertTextEquals("4.0")
 
         compose.onNodeWithTag("year-mode-events").performScrollTo().performClick()
-        waitForTag("year-event-")
-        compose.onNodeWithTag("year-event-").assertExists()
+        waitForTag("year-event-$firstTypeId")
+        compose.onNodeWithTag("year-event-$firstTypeId").assertExists()
+        compose.onNodeWithTag("year-event-$secondTypeId").assertExists()
         compose.onNodeWithTag("year-legend-title").assertTextEquals("LBRP")
         for (category in 1..5) {
-            compose.onNodeWithTag("year-legend-count-").assertExists()
+            compose.onNodeWithTag("year-legend-count-$category").assertExists()
         }
         compose.onNodeWithTag("year-total-days-label").assertTextEquals("Distinct days")
         compose.onNodeWithTag("year-total-value-label").assertTextEquals("Occurrences")
@@ -256,7 +257,7 @@ class YearScreenTest {
         compose.onNodeWithTag("year-total-value").assertTextEquals("3")
 
         // Archived event type stays selectable and resolves its label by ID.
-        compose.onNodeWithTag("year-event-").performClick()
+        compose.onNodeWithTag("year-event-$secondTypeId").performClick()
         waitUntilTagText("year-legend-title", "CAFFEINE")
         compose.onNodeWithTag("year-total-days").assertTextEquals("0 days")
         compose.onNodeWithTag("year-total-value").assertTextEquals("0")
