@@ -2,7 +2,7 @@ package com.blkfinch.pulse.ui.year
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.blkfinch.pulse.data.CheckInEntity
 import com.blkfinch.pulse.data.EventEntity
 import com.blkfinch.pulse.data.EventTypeEntity
@@ -17,11 +18,15 @@ import com.blkfinch.pulse.data.PulseDatabase
 import com.blkfinch.pulse.data.PulseRepository
 import com.blkfinch.pulse.data.RecordedObservation
 import com.blkfinch.pulse.domain.ObservationTime
+import com.blkfinch.pulse.time.PulseClock
+import com.blkfinch.pulse.ui.PulseNav
+import com.blkfinch.pulse.ui.theme.PulseTheme
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -29,7 +34,7 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class YearInspectTest {
-    @get:Rule val compose = createAndroidComposeRule<YearInspectActivity>()
+    @get:Rule val compose = createComposeRule()
 
     private val zone = ZoneId.of("America/Chicago")
     private val now = Instant.parse("2028-03-12T18:00:00Z")
@@ -39,10 +44,12 @@ class YearInspectTest {
 
     @Before
     fun setUp() {
-        database = compose.activity.database
-        repository = compose.activity.repository
-        database.clearAllTables()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        database = PulseDatabase.open(context, "year-inspect-${UUID.randomUUID()}.db", Clock.fixed(now, zone))
+        repository = PulseRepository(database, Clock.fixed(now, zone)) { zone }
     }
+
+    @After fun tearDown() = database.close()
 
     @Test
     fun yearOpensEventAndRatingDaysEditsDeleteAndBackRestoresScroll() {
@@ -113,23 +120,6 @@ class YearInspectTest {
     }
 
     @Test
-    fun navigatedDateSurvivesActivityRecreation() {
-        seedThreeOccurrenceFixture()
-        launch()
-        openLbrpYear()
-        compose.onNodeWithTag("year-open-day").performScrollTo().performClick()
-        waitForTag("inspect-screen")
-        compose.onNodeWithTag("inspect-date").assertTextEquals("Sunday, 12 March 2028")
-        compose.onNodeWithTag("inspect-next-day").performScrollTo().performClick()
-        compose.onNodeWithTag("inspect-date").assertTextEquals("Monday, 13 March 2028")
-
-        compose.activityRule.scenario.recreate()
-
-        waitForTag("inspect-screen")
-        compose.onNodeWithTag("inspect-date").assertTextEquals("Monday, 13 March 2028")
-    }
-
-    @Test
     fun archivedRenameKeepsHistoryByIdAndReactivationRestoresActiveType() {
         seedThreeOccurrenceFixture()
         launch()
@@ -187,6 +177,9 @@ class YearInspectTest {
     }
 
     private fun launch() {
+        compose.setContent {
+            PulseTheme { PulseNav(repository, PulseClock(Clock.fixed(now, zone)) { zone }) }
+        }
         compose.onNodeWithTag("year-tab").performClick()
         waitForTag("year-mode-events")
     }

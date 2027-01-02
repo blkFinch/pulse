@@ -13,17 +13,14 @@ import java.time.Instant
 import java.time.ZoneId
 
 class YearInspectActivity : ComponentActivity() {
-    internal lateinit var database: PulseDatabase
-        private set
-    internal lateinit var repository: PulseRepository
-        private set
+    private lateinit var database: PulseDatabase
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val zone = ZoneId.of("America/Chicago")
         val now = Instant.parse("2028-03-12T18:00:00Z")
-        database = PulseDatabase.open(this, "year-inspect-activity.db", Clock.fixed(now, zone))
-        repository = PulseRepository(database, Clock.fixed(now, zone)) { zone }
+        database = PulseDatabase.open(this, "year-inspect-recreation.db", Clock.fixed(now, zone))
+        val repository = PulseRepository(database, Clock.fixed(now, zone)) { zone }
         setContent {
             PulseTheme { PulseNav(repository, PulseClock(Clock.fixed(now, zone)) { zone }) }
         }
