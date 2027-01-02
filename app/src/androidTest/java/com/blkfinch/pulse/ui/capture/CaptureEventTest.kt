@@ -339,13 +339,12 @@ class CaptureEventTest {
         compose.onNodeWithText("Back").performScrollTo().performClick()
         waitForTag(mealKey)
         waitForTag(lbrpKey)
-        val lbrpBounds = compose.onNodeWithTag(lbrpKey).fetchSemanticsNode().boundsInRoot
-        val mealBounds = compose.onNodeWithTag(mealKey).fetchSemanticsNode().boundsInRoot
-        assertTrue(
-            "LBRP practice should appear before Meal in user order",
+        compose.waitUntil(timeoutMillis = 5_000) {
+            val lbrpBounds = compose.onNodeWithTag(lbrpKey).fetchSemanticsNode().boundsInRoot
+            val mealBounds = compose.onNodeWithTag(mealKey).fetchSemanticsNode().boundsInRoot
             lbrpBounds.top < mealBounds.top ||
-                (lbrpBounds.top == mealBounds.top && lbrpBounds.left < mealBounds.left),
-        )
+                (lbrpBounds.top == mealBounds.top && lbrpBounds.left < mealBounds.left)
+        }
 
         // Archive the custom type via Settings; its ID and history remain.
         clickTag("settings-action")
