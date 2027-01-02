@@ -63,9 +63,11 @@ class YearInspectTest {
         waitForTag("year-grid-compact")
         assertEventTotals(days = "2 days", occurrences = "3")
         compose.onNodeWithTag("year-layout-months").performClick()
-        waitForTag("year-grid-months")
+        waitForTag("year-grid-compact")
         assertEventTotals(days = "2 days", occurrences = "3")
 
+        compose.onNodeWithTag("year-layout-compact").performClick()
+        waitForTag("year-grid-compact")
         compose.onNodeWithTag("year-cell-2028-03-10").performScrollTo().performClick()
         waitForTag("inspect-screen")
         compose.onNodeWithTag("inspect-summary-mood-value").assertTextEquals("3.0")
@@ -76,7 +78,7 @@ class YearInspectTest {
         compose.onNodeWithText("10:00:00.000", substring = true).assertExists()
 
         compose.onNodeWithTag("inspect-back").performClick()
-        waitForTag("year-grid-months")
+        waitForTag("year-grid-compact")
         compose.onNodeWithTag("year-cell-2028-03-10").assertIsDisplayed()
         compose.onNodeWithTag("year-legend-title").assertTextEquals("LBRP")
 
@@ -87,7 +89,7 @@ class YearInspectTest {
         compose.onNodeWithTag("inspect-summary-mood-value").assertTextEquals("—")
         compose.onNodeWithTag("inspect-summary-mood-count").assertTextEquals("0 samples")
         compose.onNodeWithTag("inspect-back").performClick()
-        waitForTag("year-grid-months")
+        waitForTag("year-grid-compact")
         compose.onNodeWithTag("year-cell-2028-03-11").assertIsDisplayed()
 
         // Delete one sample and verify the average/count changes without reopening Inspect.
@@ -128,13 +130,15 @@ class YearInspectTest {
         waitUntilTagText("year-legend-title", "PRACTICE")
         assertEventTotals(days = "2 days", occurrences = "3")
         compose.onNodeWithContentDescription("Practice, archived").assertExists()
+        compose.onNodeWithTag("year-layout-compact").performClick()
+        waitForTag("year-grid-compact")
         compose.onNodeWithTag("year-cell-2028-03-11").performScrollTo().performClick()
         waitForTag("inspect-selected-event-summary")
         compose.onNodeWithTag("inspect-selected-event-summary")
             .assertTextEquals("◆ Practice · 1 occurrence · 09:00:00.000 · Archived")
 
         compose.onNodeWithTag("inspect-back").performClick()
-        waitForTag("year-grid-months")
+        waitForTag("year-grid-compact")
         runBlocking { repository.setEventTypeArchived(typeId, false) }
         compose.onNodeWithContentDescription("Practice, archived").assertDoesNotExist()
         compose.onNodeWithTag("year-event-$typeId").assertExists()
