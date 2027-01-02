@@ -8,6 +8,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
@@ -106,6 +107,49 @@ class MetricsSettingsScreenTest {
         compose.onNodeWithTag("metric-slot-mood-descriptor-1").assertTextEquals("1 · Very low")
         compose.onNodeWithTag("metric-slot-energy-descriptor-1").assertTextEquals("1 · Exhausted")
         compose.onNodeWithTag("metric-slot-libido-descriptor-1").assertTextEquals("1 · Absent")
+    }
+
+    @Test
+    fun settingsSectionsKeepCompactSpacingAndMinTouchTargets() {
+        val pulseClock = PulseClock(clock) { chicago }
+        compose.setContent {
+            PulseTheme { PulseNav(repository, pulseClock) }
+        }
+        waitForTag("settings-action")
+        compose.onNodeWithTag("settings-action").performClick()
+        waitForTag("settings-metrics")
+        val density = compose.onNodeWithTag("settings-metrics")
+            .fetchSemanticsNode().layoutInfo.density.density
+        fun bounds(tag: String): Rect {
+            val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
+            val x = node.positionInRoot.x
+            val y = node.positionInRoot.y
+            return Rect(x, y, x + node.size.width, y + node.size.height)
+        }
+        fun assertMinTouch(tag: String) {
+            val b = bounds(tag)
+            assertTrue("$tag height ${b.height}", b.height >= 48f * density - 0.5f)
+            assertTrue("$tag width ${b.width}", b.width >= 48f * density - 0.5f)
+        }
+        listOf("settings-metrics", "settings-event-types", "export-snapshot").forEach {
+            assertMinTouch(it)
+        }
+        fun assertCompactGap(before: String, after: String) {
+            val first = bounds(before)
+            val second = bounds(after)
+            assertTrue("$before should sit above $after", first.bottom <= second.top + 0.5f)
+            assertTrue(
+                "$before to $after gap ${(second.top - first.bottom) / density}dp",
+                second.top - first.bottom <= 8f * density,
+            )
+        }
+        assertCompactGap("settings-metrics-heading", "settings-metrics-body")
+        assertCompactGap("settings-metrics-body", "settings-metrics")
+        assertCompactGap("settings-event-types-heading", "settings-event-types-body")
+        assertCompactGap("settings-event-types-body", "settings-event-types")
+        assertCompactGap("settings-export-heading", "settings-export-body")
+        assertCompactGap("settings-export-body", "settings-export-privacy")
+        assertCompactGap("settings-export-privacy", "export-snapshot")
     }
 
     @Test

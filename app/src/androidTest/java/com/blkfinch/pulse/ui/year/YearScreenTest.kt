@@ -312,16 +312,49 @@ class YearScreenTest {
         val rootWidth = compose.onRoot().fetchSemanticsNode().size.width.toFloat()
 
         // Twelve equal month columns with January left of December inside the safe width.
+        // Row weights hand out fractional residual pixels, so equal columns may differ by at
+        // most one physical pixel in width while still sharing identical edges.
         val headerBounds = (1..12).map { month -> boundsOf("year-month-header-$month") }
         headerBounds.forEach { bounds ->
             assertTrue(
                 "Month header should stay inside the safe width",
                 bounds.left >= 0f && bounds.right <= rootWidth + 0.5f,
             )
-            assertEquals(headerBounds[0].width, bounds.width, 0.5f)
         }
+        val headerWidths = headerBounds.map { it.width }
+        assertTrue(
+            "Month header widths vary by at most one physical pixel: $headerWidths",
+            headerWidths.max() - headerWidths.min() <= 1f,
+        )
         (1..11).forEach { index ->
             assertTrue(headerBounds[index].left > headerBounds[index - 1].left)
+        }
+        // Header and body columns share the same measured edges and gaps.
+        val rowCells = (1..12).map { month ->
+            val suffix = month.toString().padStart(2, '0')
+            boundsOf("year-cell-2028-$suffix-15")
+        }
+        headerBounds.forEachIndexed { index, header ->
+            assertEquals(
+                "Header ${index + 1} should align with body column",
+                header.left,
+                rowCells[index].left,
+                1f,
+            )
+            assertEquals(
+                "Header ${index + 1} should align with body column",
+                header.right,
+                rowCells[index].right,
+                1f,
+            )
+        }
+        (1..10).forEach { index ->
+            assertEquals(
+                "Header gap should match body gap",
+                headerBounds[index + 1].left - headerBounds[index].right,
+                rowCells[index + 1].left - rowCells[index].right,
+                1f,
+            )
         }
         for (day in 1..31) {
             val suffix = day.toString().padStart(2, '0')
