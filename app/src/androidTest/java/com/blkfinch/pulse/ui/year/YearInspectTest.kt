@@ -1,7 +1,9 @@
 package com.blkfinch.pulse.ui.year
 
+import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -34,9 +36,20 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
+class YearInspectActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        content?.let { setContent(content = it) }
+    }
+
+    companion object {
+        var content: (@Composable () -> Unit)? = null
+    }
+}
+
 @RunWith(AndroidJUnit4::class)
 class YearInspectTest {
-    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule val compose = createAndroidComposeRule<YearInspectActivity>()
 
     private val zone = ZoneId.of("America/Chicago")
     private val now = Instant.parse("2028-03-12T18:00:00Z")
@@ -49,9 +62,15 @@ class YearInspectTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         database = PulseDatabase.open(context, "year-inspect-${UUID.randomUUID()}.db", Clock.fixed(now, zone))
         repository = PulseRepository(database, Clock.fixed(now, zone)) { zone }
+        YearInspectActivity.content = {
+            PulseTheme { PulseNav(repository, PulseClock(Clock.fixed(now, zone)) { zone }) }
+        }
     }
 
-    @After fun tearDown() = database.close()
+    @After fun tearDown() {
+        YearInspectActivity.content = null
+        database.close()
+    }
 
     @Test
     fun yearOpensEventAndRatingDaysEditsDeleteAndBackRestoresScroll() {
@@ -133,11 +152,6 @@ class YearInspectTest {
         compose.onNodeWithTag("inspect-date").assertTextEquals("Monday, 13 March 2028")
 
         compose.activityRule.scenario.recreate()
-        compose.activityRule.scenario.onActivity { activity ->
-            activity.setContent {
-                PulseTheme { PulseNav(repository, PulseClock(Clock.fixed(now, zone)) { zone }) }
-            }
-        }
 
         waitForTag("inspect-screen")
         compose.onNodeWithTag("inspect-date").assertTextEquals("Monday, 13 March 2028")
