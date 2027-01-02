@@ -45,6 +45,7 @@ internal fun SettingsScreen(
     exporter: SnapshotExporter,
     onBack: () -> Unit,
     onOpenMetrics: () -> Unit,
+    onOpenEventTypes: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -109,6 +110,24 @@ internal fun SettingsScreen(
                 .heightIn(min = dimens.minTouch)
                 .testTag("settings-metrics"),
         ) { Text("EDIT METRICS") }
+        Text(
+            text = "EVENT TYPES",
+            style = type.section,
+            color = colors.textSecondary,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(
+            text = "Create, rename, reorder, archive and reactivate event types. " +
+                "Archived types keep their history.",
+            style = type.body,
+        )
+        TextButton(
+            onClick = onOpenEventTypes,
+            enabled = !exporting,
+            modifier = Modifier
+                .heightIn(min = dimens.minTouch)
+                .testTag("settings-event-types"),
+        ) { Text("EDIT EVENT TYPES") }
         Text(
             text = "EXPORT",
             style = type.section,

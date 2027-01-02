@@ -101,7 +101,11 @@ internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
             inspectEventTypeId = null
             selectedTab = MainTab.Year
         } else {
-            backToToday()
+            if (destination == TodayDestination.ManageEventTypes) {
+                destination = TodayDestination.Settings
+            } else {
+                backToToday()
+            }
         }
     }
 
@@ -125,7 +129,10 @@ internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
 
     when (destination) {
         TodayDestination.ManageEventTypes -> {
-            ManageEventTypesScreen(repository, onBack = backToToday)
+            ManageEventTypesScreen(
+                repository,
+                onBack = { destination = TodayDestination.Settings },
+            )
             return
         }
         TodayDestination.DailyRecords -> {
@@ -142,6 +149,7 @@ internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
                 exporter = snapshotExporter,
                 onBack = backToToday,
                 onOpenMetrics = { destination = TodayDestination.Metrics },
+                onOpenEventTypes = { destination = TodayDestination.ManageEventTypes },
             )
             return
         }
@@ -252,7 +260,6 @@ internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
                     CaptureEvents(
                         state = captureState,
                         viewModel = captureViewModel,
-                        onManage = { destination = TodayDestination.ManageEventTypes },
                     )
                     TextButton(
                         onClick = { destination = TodayDestination.DailyRecords },

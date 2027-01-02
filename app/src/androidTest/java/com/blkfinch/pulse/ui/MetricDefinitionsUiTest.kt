@@ -206,7 +206,7 @@ class MetricDefinitionsUiTest {
         )
         val completion = AtomicReference<Boolean?>()
         compose.setContent {
-            DedicatedCapture(pulseClock, model, repository) { saved -> completion.set(saved) }
+            DedicatedCapture(pulseClock, model) { saved -> completion.set(saved) }
         }
 
         waitForContentDescription("Pain, 4 of 5, Severe")

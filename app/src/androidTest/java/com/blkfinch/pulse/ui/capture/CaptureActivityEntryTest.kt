@@ -89,7 +89,7 @@ class CaptureActivityEntryTest {
             ActivityScenario.launchActivityForResult<CaptureActivity>(intent).use { scenario ->
                 scenario.onActivity { activity ->
                     activity.setContent {
-                        DedicatedCapture(clockState, model, repository) { saved ->
+                        DedicatedCapture(clockState, model) { saved ->
                             committedAtClose.set(retryCommitted.isCompleted)
                             activity.setResult(if (saved) Activity.RESULT_OK else Activity.RESULT_CANCELED)
                             activity.finish()
@@ -174,7 +174,7 @@ class CaptureActivityEntryTest {
             ActivityScenario.launchActivityForResult<CaptureActivity>(intent).use { scenario ->
                 scenario.onActivity { activity ->
                     activity.setContent {
-                        DedicatedCapture(clockState, model, repository) { saved ->
+                        DedicatedCapture(clockState, model) { saved ->
                             committedAtClose.set(retryCommitted.isCompleted)
                             activity.setResult(if (saved) Activity.RESULT_OK else Activity.RESULT_CANCELED)
                             activity.finish()

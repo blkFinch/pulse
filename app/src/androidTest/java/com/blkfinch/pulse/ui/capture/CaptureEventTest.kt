@@ -1,10 +1,15 @@
 package com.blkfinch.pulse.ui.capture
 
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -46,7 +51,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class CaptureEventTest {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val databaseName = "test-events-${UUID.randomUUID()}.db"
@@ -78,6 +83,8 @@ class CaptureEventTest {
     fun twoTapsAllowExactUndoAndKeepPartialRatingDraft() {
         launchToday()
         waitForTag(mealKey)
+        compose.onNodeWithText("Manage").assertDoesNotExist()
+        compose.onNodeWithText("Add event type").assertDoesNotExist()
         waitForContentDescription("Mood, 4 of 5, Good")
         compose.onNodeWithTag("capture-save").assertIsNotEnabled()
         compose.onNodeWithContentDescription("Mood, 4 of 5, Good").performScrollTo().performClick()
@@ -113,6 +120,7 @@ class CaptureEventTest {
         waitForTag("undo-event")
         compose.onNodeWithTag("capture-save").assertIsNotEnabled()
         val event = runBlocking { repository.observeEvents(today).first().single() }
+        assertTrue(runBlocking { repository.observeCheckIns(today).first().isEmpty() })
 
         compose.onNodeWithText("Daily records").performScrollTo().performClick()
         val row = "event-${event.id}"
@@ -207,25 +215,158 @@ class CaptureEventTest {
     }
 
     @Test
+    fun settingsEventTypesBackPathsReturnToSettingsAndOriginalTabWithDraft() {
+        launchToday()
+        waitForTag(mealKey)
+        waitForContentDescription("Mood, 4 of 5, Good")
+        compose.onNodeWithContentDescription("Mood, 4 of 5, Good").performScrollTo().performClick()
+        clickTag("year-tab")
+        clickTag("settings-action")
+        waitForTag("settings-metrics")
+        waitForTag("settings-event-types")
+
+        // System Back from management returns to Settings, not the main screen.
+        clickTag("settings-event-types")
+        waitForText("Event types")
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        waitForTag("settings-metrics")
+        compose.onNodeWithText("Event types").assertDoesNotExist()
+
+        // Visible Back from management returns to Settings, then Back returns to the original tab.
+        clickTag("settings-event-types")
+        waitForText("Event types")
+        compose.onNodeWithText("Back").performScrollTo().performClick()
+        waitForTag("settings-metrics")
+        compose.onNodeWithText("Back").performScrollTo().performClick()
+        waitForTag("year-tab")
+        compose.onNodeWithTag("year-tab").assertIsSelected()
+        clickTag("today-tab")
+        waitForContentDescription("Mood, 4 of 5, Good, selected")
+        compose.onNodeWithContentDescription("Mood, 4 of 5, Good, selected").assertIsSelected()
+    }
+
+    @Test
     fun manageRemainsAvailableWithEveryDefaultArchived() {
+        val meal = DefaultEventTypes.definitions.first()
+        val mealId = meal.first
+        val originalMealEvent = runBlocking { repository.logEvent(mealId) }
         runBlocking {
             for ((id, _) in DefaultEventTypes.definitions) repository.setEventTypeArchived(id, true)
         }
         launchToday()
-        waitForText("Add event type")
-        compose.onNodeWithText("Manage").performScrollTo().performClick()
+        waitForText("No active event types. Manage them in Settings → Event types.")
+        compose.onNodeWithText("Manage").assertDoesNotExist()
+        compose.onNodeWithText("Add event type").assertDoesNotExist()
+
+        clickTag("settings-action")
+        waitForTag("settings-event-types")
+        clickTag("settings-event-types")
         waitForText("No active event types")
+
         compose.onNodeWithText("Add event type").performScrollTo().performClick()
+        waitForTag("event-type-name")
         compose.onNodeWithTag("event-type-name").performTextInput("LBRP")
         compose.onNodeWithText("Save name").performClick()
+        waitForNoTag("event-type-name")
         waitForText("LBRP")
+        val created = runBlocking {
+            repository.observeEventTypes().first().single { it.displayName == "LBRP" }
+        }
+
+        // Duplicate active names are rejected inline.
+        compose.onNodeWithText("Add event type").performScrollTo().performClick()
+        waitForTag("event-type-name")
+        compose.onNodeWithTag("event-type-name").performTextInput(" lbrp ")
+        compose.onNodeWithText("Save name").performClick()
+        waitForText("An active event type already uses that name.")
+        compose.onNodeWithText("Cancel").performClick()
+        waitForNoTag("event-type-name")
+        assertEquals("LBRP", runBlocking {
+            repository.observeEventTypes().first().single { it.id == created.id }.displayName
+        })
+
+        // Rename keeps the ID.
+        rowAction(created.id, "Rename").performScrollTo().performClick()
+        waitForTag("event-type-name")
+        compose.onNodeWithTag("event-type-name").performTextReplacement("LBRP practice")
+        compose.onNodeWithText("Save name").performClick()
+        waitForNoTag("event-type-name")
+        waitForText("LBRP practice")
+        val renamed = runBlocking {
+            repository.observeEventTypes().first().single { it.id == created.id }
+        }
+        assertEquals("LBRP practice", renamed.displayName)
+
+        // Return to capture and log the custom type with ratings empty.
         compose.onNodeWithText("Back").performScrollTo().performClick()
-        val added = runBlocking { repository.observeEventTypes().first().single { !it.archived } }
-        val key = "capture-event-${added.id}"
-        waitForTag(key)
-        clickTag(key)
-        waitForTag("undo-event")
-        assertEquals(added.id, runBlocking { repository.observeEvents(today).first().single().eventTypeId })
+        waitForTag("settings-metrics")
+        compose.onNodeWithText("Back").performScrollTo().performClick()
+        val lbrpKey = "capture-event-${created.id}"
+        waitForTag(lbrpKey)
+        clickTag(lbrpKey)
+        waitForText("LBRP practice logged · 11:42")
+        val lbrpEvent = runBlocking {
+            repository.observeEvents(today).first().single { it.eventTypeId == created.id }
+        }
+        assertEquals(created.id, lbrpEvent.eventTypeId)
+        assertTrue(runBlocking { repository.observeCheckIns(today).first().isEmpty() })
+
+        // Reactivate an archived default through Settings management.
+        clickTag("settings-action")
+        waitForTag("settings-event-types")
+        clickTag("settings-event-types")
+        waitForTag("event-type-${created.id}")
+        rowAction(mealId, "Reactivate").performScrollTo().performClick()
+        waitForRepo { repository.observeEventTypes().first().single { it.id == mealId }.archived.not() }
+        waitForRowAction(created.id, "Move up")
+        val reactivated = runBlocking {
+            repository.observeEventTypes().first().single { it.id == mealId }
+        }
+        assertEquals(mealId, reactivated.id)
+        assertEquals(meal.second, reactivated.displayName)
+
+        // Reorder active types and verify stable user order.
+        rowAction(created.id, "Move up").performScrollTo().performClick()
+        waitForRepo {
+            repository.observeEventTypes().first()
+                .filterNot { it.archived }
+                .map { it.id } == listOf(created.id, mealId)
+        }
+        waitForRowAction(created.id, "Move down")
+
+        compose.onNodeWithText("Back").performScrollTo().performClick()
+        waitForTag("settings-metrics")
+        compose.onNodeWithText("Back").performScrollTo().performClick()
+        waitForTag(mealKey)
+        waitForTag(lbrpKey)
+        val lbrpBounds = compose.onNodeWithTag(lbrpKey).fetchSemanticsNode().boundsInRoot
+        val mealBounds = compose.onNodeWithTag(mealKey).fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "LBRP practice should appear before Meal in user order",
+            lbrpBounds.top < mealBounds.top ||
+                (lbrpBounds.top == mealBounds.top && lbrpBounds.left < mealBounds.left),
+        )
+
+        // Archive the custom type via Settings; its ID and history remain.
+        clickTag("settings-action")
+        waitForTag("settings-event-types")
+        clickTag("settings-event-types")
+        waitForTag("event-type-${created.id}")
+        rowAction(created.id, "Archive").performScrollTo().performClick()
+        waitForRepo { repository.observeEventTypes().first().single { it.id == created.id }.archived }
+        val archived = runBlocking {
+            repository.observeEventTypes().first().single { it.id == created.id }
+        }
+        assertTrue(archived.archived)
+        assertEquals("LBRP practice", archived.displayName)
+        runBlocking {
+            val types = repository.observeEventTypes().first()
+            assertEquals(listOf(mealId), types.filterNot { it.archived }.map { it.id })
+            val events = repository.observeEvents(today).first()
+            assertEquals(setOf(originalMealEvent.id, lbrpEvent.id), events.map { it.id }.toSet())
+            assertEquals(mealId, events.single { it.id == originalMealEvent.id }.eventTypeId)
+            assertEquals(created.id, events.single { it.id == lbrpEvent.id }.eventTypeId)
+        }
     }
 
     @Test
@@ -237,9 +378,11 @@ class CaptureEventTest {
             repository = repository,
         )
         val completion = java.util.concurrent.atomic.AtomicReference<Boolean>()
-        compose.setContent { DedicatedCapture(pulseClock, model, repository, completion::set) }
+        compose.setContent { DedicatedCapture(pulseClock, model, completion::set) }
 
         waitForTag(mealKey)
+        compose.onNodeWithText("Manage").assertDoesNotExist()
+        compose.onNodeWithText("Add event type").assertDoesNotExist()
         waitForContentDescription("Mood, 4 of 5, Good")
         clickTag(mealKey)
         waitForTag("undo-event")
@@ -298,6 +441,27 @@ class CaptureEventTest {
 
     private fun clickTag(tag: String) {
         compose.onNodeWithTag(tag).performScrollTo().performClick()
+    }
+
+    private fun rowAction(id: String, label: String) =
+        compose.onNode(hasText(label) and hasAnyAncestor(hasTestTag("event-type-$id")))
+
+    private fun waitForRowAction(id: String, label: String) {
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(
+                hasText(label) and hasAnyAncestor(hasTestTag("event-type-$id")) and isEnabled(),
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun waitForRepo(condition: suspend () -> Boolean) {
+        compose.waitUntil(timeoutMillis = 5_000) { runBlocking { condition() } }
+    }
+
+    private fun waitForNoTag(tag: String) {
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty()
+        }
     }
 
     private fun waitForTag(tag: String) {
