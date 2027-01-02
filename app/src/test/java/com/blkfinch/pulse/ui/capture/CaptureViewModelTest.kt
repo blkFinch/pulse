@@ -1,6 +1,8 @@
 package com.blkfinch.pulse.ui.capture
 
 import com.blkfinch.pulse.data.CheckInEntity
+import com.blkfinch.pulse.data.EventEntity
+import com.blkfinch.pulse.data.EventTypeEntity
 import com.blkfinch.pulse.data.RecordedObservation
 import com.blkfinch.pulse.domain.Metric
 import com.blkfinch.pulse.domain.ObservationTime
@@ -198,6 +200,47 @@ class CaptureViewModelTest {
         vm.clearRating(Metric.MOOD)
 
         assertEquals(CaptureDraft(mood = null, energy = 4, libido = null), vm.uiState.value.draft)
+    }
+
+    @Test
+    fun timedFeedbackDismissalKeepsEventsAndOlderIdCannotClearNewerFeedback() = runTest(testDispatcher) {
+        val persistedEvents = mutableListOf<EventEntity>()
+        val type = EventTypeEntity(
+            id = "type-1", displayName = "Meal", sortOrder = 0, archived = false, activeNameKey = "meal",
+            createdAt = Instant.parse("2026-03-10T15:00:00Z"),
+            updatedAt = Instant.parse("2026-03-10T15:00:00Z"),
+        )
+        val vm = CaptureViewModel(
+            saver = CheckInSaver { m, e, l -> savedCheckIn(m, e, l) },
+            eventWriter = {
+                EventEntity(
+                    id = "event-${persistedEvents.size + 1}",
+                    observation = RecordedObservation(ObservationTime.at(Instant.parse("2026-03-10T15:15:00Z"), chicago)),
+                    eventTypeId = type.id,
+                    metadataJson = null,
+                    createdAt = Instant.parse("2026-03-10T15:15:00Z"),
+                    updatedAt = Instant.parse("2026-03-10T15:15:00Z"),
+                ).also(persistedEvents::add)
+            },
+            eventDeleter = { id -> persistedEvents.removeAll { it.id == id } },
+        )
+
+        vm.logEvent(type)
+        advanceUntilIdle()
+        val firstId = vm.uiState.value.loggedEvent!!.id
+        assertEquals(listOf(firstId), persistedEvents.map { it.id })
+
+        vm.logEvent(type)
+        advanceUntilIdle()
+        val newerId = vm.uiState.value.loggedEvent!!.id
+        assertTrue(newerId != firstId)
+        assertEquals(listOf(firstId, newerId), persistedEvents.map { it.id })
+
+        vm.dismissEventFeedback(firstId)
+        assertEquals(newerId, vm.uiState.value.loggedEvent?.id)
+        vm.dismissEventFeedback(newerId)
+        assertNull(vm.uiState.value.loggedEvent)
+        assertEquals(listOf(firstId, newerId), persistedEvents.map { it.id })
     }
 
     private fun savedCheckIn(mood: Int?, energy: Int?, libido: Int?): CheckInEntity {

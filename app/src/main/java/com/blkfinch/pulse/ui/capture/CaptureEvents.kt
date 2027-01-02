@@ -1,22 +1,27 @@
 package com.blkfinch.pulse.ui.capture
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -26,9 +31,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.blkfinch.pulse.ui.theme.PulseTheme
+import kotlinx.coroutines.delay
 import java.time.format.DateTimeFormatter
+import kotlin.time.Duration.Companion.milliseconds
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CaptureEvents(
     state: CaptureUiState,
@@ -41,6 +47,8 @@ internal fun CaptureEvents(
     val canStartEventAction = enabled && !state.shouldClose
     val colors = PulseTheme.colors
     val minTouch = PulseTheme.dimens.minTouch
+    val accessibilityManager = LocalAccessibilityManager.current
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -53,19 +61,41 @@ internal fun CaptureEvents(
                 Text("Manage")
             }
         }
-        state.loggedEvent?.let { event ->
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "${event.name} logged · ${event.time.format(EVENT_TIME_FORMAT)}",
-                    style = PulseTheme.type.secondary,
-                    modifier = Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                )
-                TextButton(
-                    onClick = { viewModel.undoEvent(event) },
-                    enabled = canStartEventAction && !state.undoInProgress,
-                    modifier = Modifier.heightIn(min = minTouch).testTag("undo-event"),
+        Box(modifier = Modifier.fillMaxWidth().heightIn(min = minTouch * 2)) {
+            state.loggedEvent?.let { event ->
+                LaunchedEffect(event.id) {
+                    val timeout = accessibilityManager?.calculateRecommendedTimeoutMillis(
+                        5_000L,
+                        containsText = true,
+                        containsControls = true,
+                    ) ?: 5_000L
+                    delay(timeout.milliseconds)
+                    viewModel.dismissEventFeedback(event.id)
+                }
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Undo")
+                    Text(
+                        "${event.name} logged · ${event.time.format(EVENT_TIME_FORMAT)}",
+                        style = PulseTheme.type.secondary,
+                        color = colors.textPrimary,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                    Button(
+                        onClick = { viewModel.undoEvent(event) },
+                        enabled = canStartEventAction && !state.undoInProgress,
+                        shape = MaterialTheme.shapes.small,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.primaryAction,
+                            contentColor = colors.textInverse,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.heightIn(min = minTouch).testTag("undo-event"),
+                    ) {
+                        Text("UNDO", style = PulseTheme.type.section)
+                    }
                 }
             }
         }
@@ -95,29 +125,55 @@ internal fun CaptureEvents(
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val fontScale = LocalDensity.current.fontScale
             val columns = when {
-                fontScale >= 1.6f || maxWidth < 240.dp || activeTypes.any { it.displayName.length > 24 } -> 1
-                fontScale >= 1.2f || maxWidth < 330.dp || activeTypes.any { it.displayName.length > 14 } -> 2
+                fontScale >= 1.6f || maxWidth < 240.dp ||
+                        activeTypes.any { it.displayName.length > 24 } -> 1
+
+                fontScale >= 1.2f || maxWidth < 320.dp ||
+                        activeTypes.any { it.displayName.length > 14 } -> 2
+
                 else -> 3
             }
+
             val gap = 6.dp
-            val keyWidth = (maxWidth - gap * (columns - 1)) / columns
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(gap),
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(gap),
-                maxItemsInEachRow = columns,
             ) {
-                activeTypes.forEach { type ->
-                    Button(
-                        onClick = { viewModel.logEvent(type) },
-                        enabled = canStartEventAction,
-                        shape = MaterialTheme.shapes.small,
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.key, contentColor = colors.textPrimary),
-                        modifier = Modifier
-                            .width(keyWidth)
-                            .heightIn(min = minTouch)
-                            .testTag("capture-event-${type.id}"),
+                activeTypes.chunked(columns).forEach { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(gap),
                     ) {
-                        Text(type.displayName, textAlign = TextAlign.Center, style = PulseTheme.type.event)
+                        row.forEach { type ->
+                            Button(
+                                onClick = { viewModel.logEvent(type) },
+                                enabled = canStartEventAction,
+                                shape = MaterialTheme.shapes.small,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colors.key,
+                                    contentColor = colors.textPrimary,
+                                ),
+                                contentPadding = PaddingValues(
+                                    horizontal = 4.dp,
+                                    vertical = 6.dp,
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = minTouch)
+                                    .testTag("capture-event-${type.id}"),
+                            ) {
+                                Text(
+                                    text = type.displayName,
+                                    textAlign = TextAlign.Center,
+                                    style = PulseTheme.type.event,
+                                )
+                            }
+                        }
+
+                        repeat(columns - row.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
                     }
                 }
             }

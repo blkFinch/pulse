@@ -251,6 +251,14 @@ class CaptureViewModel(
         }
     }
 
+    fun dismissEventFeedback(eventId: String) {
+        _uiState.update { state ->
+            if (state.loggedEvent?.id == eventId)
+                state.copy(loggedEvent = null)
+            else state
+        }
+    }
+
     companion object {
         const val SAVE_ERROR_MESSAGE =
             "Could not save check-in. Your selections are kept. Try again."
