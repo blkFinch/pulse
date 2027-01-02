@@ -113,7 +113,7 @@ class YearInspectTest {
         waitForTag("inspect-no-ratings")
         compose.onNodeWithTag("inspect-summary-mood-value").assertTextEquals("—")
         compose.onNodeWithTag("inspect-summary-mood-count").assertTextEquals("0 samples")
-        compose.onNodeWithTag("inspect-next-day").performClick()
+        compose.onNodeWithTag("inspect-next-day").performScrollTo().performClick()
         waitUntilTagText("inspect-summary-mood-value", "5.0")
         compose.onNodeWithTag("inspect-summary-mood-value").assertTextEquals("5.0")
         compose.onNodeWithTag("inspect-summary-mood-count").assertTextEquals("1 sample")
