@@ -33,7 +33,8 @@ class TodayNavigationTest {
     private val chicago = ZoneId.of("America/Chicago")
     private val losAngeles = ZoneId.of("America/Los_Angeles")
     private val zone = AtomicReference(chicago)
-    private var now = Instant.parse("2026-03-11T05:59:59.900Z")
+    // 2026-03-11T04:59:59.900Z is 23:59:59.900 on 10 March in Chicago (CDT, UTC-5).
+    private var now = Instant.parse("2026-03-11T04:59:59.900Z")
     private val clock = object : Clock() {
         override fun getZone(): ZoneId = ZoneOffset.UTC
         override fun withZone(zone: ZoneId): Clock = this
@@ -68,7 +69,8 @@ class TodayNavigationTest {
         compose.onNodeWithTag("inspect-back").performClick()
         waitForTag("today-tab")
 
-        now = Instant.parse("2026-03-11T06:00:59.900Z")
+        // Just after local midnight in Chicago (00:00:59.900 on 11 March).
+        now = Instant.parse("2026-03-11T05:00:59.900Z")
         waitForText("Wed, 11 Mar 2026")
         compose.onNodeWithTag("today-daily-records").performClick()
         waitForTag("inspect-screen")

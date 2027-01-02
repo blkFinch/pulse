@@ -154,9 +154,9 @@ class MetricDefinitionsUiTest {
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithTag("inspect-screen").fetchSemanticsNodes().isNotEmpty()
         }
-        waitForText("Mood 2 · Energy — · Pain 4")
+        waitForText("Mood 2 · Low · Energy — · Pain 4 · Severe")
         compose.onNodeWithTag("inspect-checkin-${saved.id}-edit").performScrollTo().performClick()
-        waitForText("Pain: 4")
+        waitForText("Pain: 4 · Severe")
         compose.onNodeWithTag("inspect-libido-5").performScrollTo().performClick()
         compose.onNodeWithTag("inspect-libido-5").assertIsSelected()
         compose.onNodeWithTag("inspect-save-edit").performClick()

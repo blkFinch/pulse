@@ -130,7 +130,9 @@ class InspectScreenTest {
         compose.onNodeWithTag("inspect-save-edit").performClick()
         waitForText("Could not update record. Your edits are kept. Try again.")
         assertTrue(mutations.isEmpty())
-        assertEquals(15, source.events.value.single().observation.localTime.hour)
+        // 15:00Z on 10 March 2028 is 09:00 in Chicago (CST, UTC-6); the failed edit must not change it.
+        assertEquals(event, source.events.value.single())
+        assertEquals(9, source.events.value.single().observation.localTime.hour)
     }
 
     private fun launch(): InspectViewModel {
