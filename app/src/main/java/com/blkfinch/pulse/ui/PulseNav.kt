@@ -21,7 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -96,6 +95,7 @@ internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
     var selectedTab by rememberSaveable { mutableStateOf(MainTab.Today) }
     var inspectDate by rememberSaveable { mutableStateOf<String?>(null) }
     var inspectEventTypeId by rememberSaveable { mutableStateOf<String?>(null) }
+    var inspectNavigationId by rememberSaveable { mutableStateOf(0) }
     val backToToday = { destination = TodayDestination.Today }
     BackHandler(destination != TodayDestination.Today || inspectDate != null) {
         if (inspectDate != null) {
@@ -110,12 +110,9 @@ internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
     inspectDate?.let { dateValue ->
         val date = LocalDate.parse(dateValue)
         val inspectViewModel: InspectViewModel = viewModel(
-            key = "inspect-$dateValue-${inspectEventTypeId.orEmpty()}",
+            key = "inspect-$inspectNavigationId-$dateValue-${inspectEventTypeId.orEmpty()}",
             factory = InspectViewModel.factory(repository, date, inspectEventTypeId),
         )
-        LaunchedEffect(dateValue, inspectEventTypeId) {
-            inspectViewModel.resetDate(date)
-        }
         InspectScreen(
             viewModel = inspectViewModel,
             onBack = {
@@ -276,6 +273,7 @@ internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
                     onPreviousDay = yearViewModel::previousDay,
                     onNextDay = yearViewModel::nextDay,
                     onOpenDay = { date, eventTypeId ->
+                        inspectNavigationId += 1
                         inspectEventTypeId = eventTypeId
                         inspectDate = date.toString()
                     },

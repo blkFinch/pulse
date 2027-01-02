@@ -1,8 +1,10 @@
 package com.blkfinch.pulse.ui.year
 
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -34,7 +36,7 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class YearInspectTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val zone = ZoneId.of("America/Chicago")
     private val now = Instant.parse("2028-03-12T18:00:00Z")
@@ -120,6 +122,28 @@ class YearInspectTest {
     }
 
     @Test
+    fun navigatedDateSurvivesActivityRecreation() {
+        seedThreeOccurrenceFixture()
+        launch()
+        openLbrpYear()
+        compose.onNodeWithTag("year-open-day").performScrollTo().performClick()
+        waitForTag("inspect-screen")
+        compose.onNodeWithTag("inspect-date").assertTextEquals("Sunday, 12 March 2028")
+        compose.onNodeWithTag("inspect-next-day").performScrollTo().performClick()
+        compose.onNodeWithTag("inspect-date").assertTextEquals("Monday, 13 March 2028")
+
+        compose.activityRule.scenario.recreate()
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                PulseTheme { PulseNav(repository, PulseClock(Clock.fixed(now, zone)) { zone }) }
+            }
+        }
+
+        waitForTag("inspect-screen")
+        compose.onNodeWithTag("inspect-date").assertTextEquals("Monday, 13 March 2028")
+    }
+
+    @Test
     fun archivedRenameKeepsHistoryByIdAndReactivationRestoresActiveType() {
         seedThreeOccurrenceFixture()
         launch()
@@ -177,11 +201,15 @@ class YearInspectTest {
     }
 
     private fun launch() {
+        setPulseContent()
+        compose.onNodeWithTag("year-tab").performClick()
+        waitForTag("year-mode-events")
+    }
+
+    private fun setPulseContent() {
         compose.setContent {
             PulseTheme { PulseNav(repository, PulseClock(Clock.fixed(now, zone)) { zone }) }
         }
-        compose.onNodeWithTag("year-tab").performClick()
-        waitForTag("year-mode-events")
     }
 
     private fun openLbrpYear() {
