@@ -123,20 +123,22 @@ class CaptureEventTest {
         assertTrue(runBlocking { repository.observeCheckIns(today).first().isEmpty() })
 
         compose.onNodeWithText("Daily records").performScrollTo().performClick()
-        val row = "event-${event.id}"
+        waitForTag("inspect-screen")
+        val row = "inspect-event-${event.id}"
         waitForTag(row)
         clickTag("$row-edit")
-        compose.onNodeWithTag("records-edit-date").performTextReplacement(today.plusDays(1).toString())
-        compose.onNodeWithTag("records-save-edit").performClick()
-        waitForTag("records-empty")
-        clickTag("records-next-day")
+        compose.onNodeWithTag("inspect-edit-date").performTextReplacement(today.plusDays(1).toString())
+        compose.onNodeWithTag("inspect-save-edit").performClick()
+        waitForTag("inspect-empty")
+        clickTag("inspect-next-day")
         waitForTag(row)
         clickTag("$row-delete")
         compose.onNodeWithText("Cancel").performClick()
         waitForTag(row)
         clickTag("$row-delete")
-        compose.onNodeWithTag("records-confirm-delete").performClick()
-        waitForTag("records-empty")
+        compose.onNodeWithTag("inspect-confirm-delete").performClick()
+        waitForTag("inspect-empty")
+        clickTag("inspect-back")
 
         runBlocking {
             assertTrue(repository.observeEvents(today).first().isEmpty())
@@ -161,13 +163,14 @@ class CaptureEventTest {
         compose.onNodeWithContentDescription("Mood, 4 of 5, Good").performScrollTo().performClick()
 
         compose.onNodeWithText("Daily records").performScrollTo().performClick()
-        val firstRow = "event-${first.id}"
+        waitForTag("inspect-screen")
+        val firstRow = "inspect-event-${first.id}"
         waitForTag(firstRow)
         clickTag("$firstRow-edit")
-        compose.onNodeWithTag("records-edit-time").performTextReplacement("10:42:00.000")
-        compose.onNodeWithTag("records-save-edit").performClick()
-        waitForTag("records-feedback")
-        clickTag("records-back")
+        compose.onNodeWithTag("inspect-edit-time").performTextReplacement("10:42:00.000")
+        compose.onNodeWithTag("inspect-save-edit").performClick()
+        waitForTag("inspect-feedback")
+        clickTag("inspect-back")
 
         waitForText("Meal logged · 11:43")
         compose.onNodeWithContentDescription("Mood, 4 of 5, Good, selected").assertIsSelected()
@@ -176,13 +179,14 @@ class CaptureEventTest {
         }
 
         compose.onNodeWithText("Daily records").performScrollTo().performClick()
-        val secondRow = "event-${second.id}"
+        waitForTag("inspect-screen")
+        val secondRow = "inspect-event-${second.id}"
         waitForTag(secondRow)
         clickTag("$secondRow-edit")
-        compose.onNodeWithTag("records-edit-date").performTextReplacement(today.plusDays(1).toString())
-        compose.onNodeWithTag("records-save-edit").performClick()
-        waitForTag("records-feedback")
-        clickTag("records-back")
+        compose.onNodeWithTag("inspect-edit-date").performTextReplacement(today.plusDays(1).toString())
+        compose.onNodeWithTag("inspect-save-edit").performClick()
+        waitForTag("inspect-feedback")
+        clickTag("inspect-back")
 
         compose.onAllNodesWithText("Meal logged · 11:43").assertCountEquals(0)
         compose.onAllNodesWithTag("undo-event").assertCountEquals(0)
@@ -202,16 +206,42 @@ class CaptureEventTest {
         val event = runBlocking { repository.observeEvents(today).first().single() }
 
         compose.onNodeWithText("Daily records").performScrollTo().performClick()
-        val row = "event-${event.id}"
+        waitForTag("inspect-screen")
+        val row = "inspect-event-${event.id}"
         waitForTag(row)
         clickTag("$row-delete")
-        compose.onNodeWithTag("records-confirm-delete").performClick()
-        waitForTag("records-empty")
-        clickTag("records-back")
+        compose.onNodeWithTag("inspect-confirm-delete").performClick()
+        waitForTag("inspect-empty")
+        clickTag("inspect-back")
 
         compose.onNodeWithText("Meal logged · 11:42").assertDoesNotExist()
         compose.onNodeWithTag("undo-event").assertDoesNotExist()
         assertTrue(runBlocking { repository.observeEvents(today).first().isEmpty() })
+    }
+
+    @Test
+    fun matchingEventMutationClearsFailedUndoRetryButUnrelatedEditDoesNot() {
+        val meal = runBlocking { repository.observeEventTypes().first().single { it.id == mealId } }
+        val model = CaptureViewModel(
+            saver = CheckInSaver(repository::saveCheckIn),
+            eventDeleter = { error("Simulated failed undo") },
+            repository = repository,
+        )
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.runOnMainSync { model.logEvent(meal) }
+        compose.waitUntil(timeoutMillis = 5_000) { model.uiState.value.loggedEvent != null }
+        val logged = checkNotNull(model.uiState.value.loggedEvent)
+        instrumentation.runOnMainSync { model.undoEvent(logged) }
+        compose.waitUntil(timeoutMillis = 5_000) { model.uiState.value.eventFailure is EventFailure.Undo }
+        val failure = model.uiState.value.eventFailure as EventFailure.Undo
+        assertEquals(logged.id, failure.event.id)
+
+        instrumentation.runOnMainSync { model.onEventMutationSucceeded("unrelated-event") }
+        assertEquals(failure, model.uiState.value.eventFailure)
+
+        instrumentation.runOnMainSync { model.onEventMutationSucceeded(logged.id) }
+        assertNull(model.uiState.value.eventFailure)
+        assertNull(model.uiState.value.loggedEvent)
     }
 
     @Test
