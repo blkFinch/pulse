@@ -1,10 +1,13 @@
 package com.blkfinch.pulse.ui.year
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +37,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -77,8 +82,18 @@ fun YearScreen(
     ) {
         YearNavigationRow(
             year = state.year,
+            layout = state.layout,
             onPreviousYear = onPreviousYear,
             onNextYear = onNextYear,
+            onToggleLayout = {
+                onSelectLayout(
+                    if (state.layout == YearLayout.COMPACT) {
+                        YearLayout.MONTHS
+                    } else {
+                        YearLayout.COMPACT
+                    },
+                )
+            },
         )
 
         Row(
@@ -109,36 +124,15 @@ fun YearScreen(
             onSelectEventType = onSelectEventType,
         )
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ChoiceChip(
-                label = "MONTHS",
-                selected = state.layout == YearLayout.MONTHS,
-                onClick = { onSelectLayout(YearLayout.MONTHS) },
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("year-layout-months"),
-            )
-            ChoiceChip(
-                label = "COMPACT",
-                selected = state.layout == YearLayout.COMPACT,
-                onClick = { onSelectLayout(YearLayout.COMPACT) },
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("year-layout-compact"),
-            )
-        }
-
-        YearLegendAndTotals(state)
-
         when (state.layout) {
-            YearLayout.MONTHS -> MonthsGrid(
-                state = state,
-                onSelectDate = onSelectDate,
-                onOpenDay = onOpenDay,
-            )
+            YearLayout.MONTHS -> {
+                YearLegendAndTotals(state)
+                MonthsGrid(
+                    state = state,
+                    onSelectDate = onSelectDate,
+                    onOpenDay = onOpenDay,
+                )
+            }
 
             YearLayout.COMPACT -> CompactGrid(
                 state = state,
@@ -156,38 +150,90 @@ fun YearScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun YearNavigationRow(
     year: Int,
+    layout: YearLayout,
     onPreviousYear: () -> Unit,
     onNextYear: () -> Unit,
+    onToggleLayout: () -> Unit,
 ) {
     val colors = PulseTheme.colors
     val type = PulseTheme.type
-    Row(
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        ActionButton(
-            label = "‹",
-            description = "Previous year",
-            tag = "year-previous",
-            onClick = onPreviousYear,
-        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ActionButton(
+                label = "‹",
+                description = "Previous year",
+                tag = "year-previous",
+                onClick = onPreviousYear,
+            )
+            Text(
+                text = year.toString(),
+                style = type.interval,
+                color = colors.textPrimary,
+                modifier = Modifier
+                    .testTag("year-label")
+                    .semantics { heading() },
+            )
+            ActionButton(
+                label = "›",
+                description = "Next year",
+                tag = "year-next",
+                onClick = onNextYear,
+            )
+        }
+        LayoutToggleButton(layout = layout, onClick = onToggleLayout)
+    }
+}
+
+@Composable
+private fun LayoutToggleButton(
+    layout: YearLayout,
+    onClick: () -> Unit,
+) {
+    val colors = PulseTheme.colors
+    val dimens = PulseTheme.dimens
+    val type = PulseTheme.type
+    val interaction = remember { MutableInteractionSource() }
+    val isFocused by interaction.collectIsFocusedAsState()
+    val destinationLabel = if (layout == YearLayout.COMPACT) "Show months" else "Compact view"
+    val currentLayout = if (layout == YearLayout.COMPACT) "Compact" else "Months"
+
+    Box(
+        modifier = Modifier
+            .heightIn(min = dimens.minTouch)
+            .then(
+                if (isFocused) {
+                    Modifier.border(2.dp, colors.textPrimary)
+                } else {
+                    Modifier
+                },
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics(mergeDescendants = true) { stateDescription = currentLayout }
+            .padding(horizontal = 4.dp, vertical = 12.dp)
+            .testTag("year-layout-toggle"),
+        contentAlignment = Alignment.Center,
+    ) {
         Text(
-            text = year.toString(),
-            style = type.interval,
+            text = destinationLabel,
+            style = type.secondary,
             color = colors.textPrimary,
-            modifier = Modifier
-                .testTag("year-label")
-                .semantics { heading() },
-        )
-        ActionButton(
-            label = "›",
-            description = "Next year",
-            tag = "year-next",
-            onClick = onNextYear,
         )
     }
 }

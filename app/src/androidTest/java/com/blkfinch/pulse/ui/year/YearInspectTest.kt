@@ -1,14 +1,20 @@
 package com.blkfinch.pulse.ui.year
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.blkfinch.pulse.data.CheckInEntity
@@ -56,13 +62,24 @@ class YearInspectTest {
         seedThreeOccurrenceFixture()
         launch()
         openLbrpYear()
-        assertEventTotals(days = "2 days", occurrences = "3")
 
-        compose.onNodeWithTag("year-layout-compact").performClick()
-        waitForTag("year-grid-compact")
-        assertEventTotals(days = "2 days", occurrences = "3")
-        compose.onNodeWithTag("year-layout-months").performClick()
+        // Compact is first and marks the same dates with exact spoken counts.
+        assertLayoutToggle("Show months", "Compact")
+        compose.onNodeWithTag("year-total-days").assertDoesNotExist()
+        compose.onNodeWithTag("year-legend-title").assertDoesNotExist()
+        waitForContentDescription("March 10, 2028. LBRP. 2 occurrences.")
+        compose.onNodeWithContentDescription("March 11, 2028. LBRP. 1 occurrence.").assertExists()
+        compose.onNodeWithTag("year-cell-2028-03-10").assertExists()
+        compose.onNodeWithTag("year-cell-2028-03-11").assertExists()
+
+        // Enter Months explicitly for the legend and totals.
+        compose.onNodeWithTag("year-layout-toggle").performScrollTo().performClick()
         waitForTag("year-grid-months")
+        assertLayoutToggle("Compact view", "Months")
+        waitForContentDescription("March 10, 2028. LBRP. 2 occurrences.")
+        compose.onNodeWithContentDescription("March 11, 2028. LBRP. 1 occurrence.").assertExists()
+        compose.onNodeWithTag("year-cell-2028-03-10").assertExists()
+        compose.onNodeWithTag("year-cell-2028-03-11").assertExists()
         assertEventTotals(days = "2 days", occurrences = "3")
 
         // Open March 10 from Months with full-size controls, not a tiny pixel target.
@@ -82,8 +99,9 @@ class YearInspectTest {
         compose.onNodeWithTag("year-selected-date").assertTextEquals("March 10, 2028")
         compose.onNodeWithTag("year-legend-title").assertTextEquals("LBRP")
 
-        compose.onNodeWithTag("year-layout-compact").performScrollTo().performClick()
+        compose.onNodeWithTag("year-layout-toggle").performScrollTo().performClick()
         waitForTag("year-grid-compact")
+        assertLayoutToggle("Show months", "Compact")
         compose.onNodeWithTag("year-cell-2028-03-11").performScrollTo().performClick()
         waitForTag("inspect-no-ratings")
         compose.onNodeWithTag("inspect-selected-event-summary")
@@ -129,9 +147,14 @@ class YearInspectTest {
             repository.renameEventType(typeId, "Practice")
             repository.setEventTypeArchived(typeId, true)
         }
+        waitForContentDescription("Practice, archived")
+        compose.onNodeWithContentDescription("Practice, archived").assertExists()
+        waitForContentDescription("March 10, 2028. Practice. 2 occurrences.")
+
+        compose.onNodeWithTag("year-layout-toggle").performScrollTo().performClick()
+        waitForTag("year-grid-months")
         waitUntilTagText("year-legend-title", "PRACTICE")
         assertEventTotals(days = "2 days", occurrences = "3")
-        compose.onNodeWithContentDescription("Practice, archived").assertExists()
         compose.onNodeWithTag("year-previous-day").performScrollTo().performClick()
         compose.onNodeWithTag("year-open-day").performScrollTo().performClick()
         waitForTag("inspect-selected-event-summary")
@@ -141,8 +164,12 @@ class YearInspectTest {
         compose.onNodeWithTag("inspect-back").performClick()
         waitForTag("year-grid-months")
         compose.onNodeWithTag("year-open-day").assertIsDisplayed()
+        compose.onNodeWithTag("year-legend-title").assertTextEquals("PRACTICE")
         runBlocking { repository.setEventTypeArchived(typeId, false) }
-        compose.onNodeWithContentDescription("Practice, archived").assertDoesNotExist()
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithContentDescription("Practice, archived")
+                .fetchSemanticsNodes().isEmpty()
+        }
         compose.onNodeWithTag("year-event-$typeId").assertExists()
         assertEventTotals(days = "2 days", occurrences = "3")
     }
@@ -157,14 +184,21 @@ class YearInspectTest {
         }
         launch()
         openLbrpYear()
-        assertEventTotals(days = "1 day", occurrences = "6")
-        compose.onNodeWithContentDescription("March 10, 2028. LBRP. 6 occurrences.").assertExists()
-        compose.onNodeWithTag("year-legend-count-5").assertExists()
 
-        compose.onNodeWithTag("year-layout-compact").performClick()
-        waitForTag("year-grid-compact")
+        // Compact keeps the exact six occurrences in semantics without a legend.
+        assertLayoutToggle("Show months", "Compact")
+        compose.onNodeWithTag("year-total-days").assertDoesNotExist()
+        compose.onNodeWithTag("year-legend-count-5").assertDoesNotExist()
+        waitForContentDescription("March 10, 2028. LBRP. 6 occurrences.")
+
+        // Months shows the 5+ category key and the one-day/six-occurrence totals.
+        compose.onNodeWithTag("year-layout-toggle").performScrollTo().performClick()
+        waitForTag("year-grid-months")
+        assertLayoutToggle("Compact view", "Months")
+        waitForContentDescription("March 10, 2028. LBRP. 6 occurrences.")
         assertEventTotals(days = "1 day", occurrences = "6")
-        compose.onNodeWithContentDescription("March 10, 2028. LBRP. 6 occurrences.").assertExists()
+        compose.onNodeWithTag("year-legend-count-5").assertExists()
+        compose.onNodeWithContentDescription("5 or more occurrences").assertExists()
     }
 
     private fun seedThreeOccurrenceFixture() = runBlocking {
@@ -188,7 +222,19 @@ class YearInspectTest {
         compose.onNodeWithTag("year-mode-events").performClick()
         waitForTag("year-event-$typeId")
         compose.onNodeWithTag("year-event-$typeId").performClick()
-        waitUntilTagText("year-legend-title", "LBRP")
+        waitUntilSelected("year-event-$typeId")
+        waitForTag("year-grid-compact")
+    }
+
+    private fun assertLayoutToggle(label: String, currentLayout: String) {
+        val toggle = compose.onNodeWithTag("year-layout-toggle")
+        toggle.assertTextEquals(label)
+        toggle.assert(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.StateDescription,
+                currentLayout,
+            ),
+        )
     }
 
     private fun assertEventTotals(days: String, occurrences: String) {
@@ -198,6 +244,20 @@ class YearInspectTest {
 
     private fun waitForTag(tag: String) {
         compose.waitUntil(5_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun waitForContentDescription(description: String) {
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun waitUntilSelected(tag: String) {
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithTag(tag).fetchSemanticsNodes().any { node ->
+                node.config.getOrNull(SemanticsProperties.Selected) == true
+            }
+        }
     }
 
     private fun waitUntilTagText(tag: String, text: String) {

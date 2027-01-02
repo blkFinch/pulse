@@ -15,6 +15,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.swipe
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -103,12 +107,22 @@ class InspectRecreationTest {
 
     @Test
     fun yearOriginRestoresSelectionScrollAndArchivedEventViaVisibleBack() {
-        runYearOriginRestoration(useSystemBack = false)
+        runYearOriginRestoration(useSystemBack = false, layout = YearLayout.COMPACT)
     }
 
     @Test
     fun yearOriginRestoresSelectionScrollAndArchivedEventViaSystemBack() {
-        runYearOriginRestoration(useSystemBack = true)
+        runYearOriginRestoration(useSystemBack = true, layout = YearLayout.COMPACT)
+    }
+
+    @Test
+    fun yearOriginRestoresSelectionScrollAndArchivedEventViaVisibleBackInMonths() {
+        runYearOriginRestoration(useSystemBack = false, layout = YearLayout.MONTHS)
+    }
+
+    @Test
+    fun yearOriginRestoresSelectionScrollAndArchivedEventViaSystemBackInMonths() {
+        runYearOriginRestoration(useSystemBack = true, layout = YearLayout.MONTHS)
     }
 
     @Test
@@ -136,6 +150,15 @@ class InspectRecreationTest {
 
     @Test
     fun recreationOnSourceScreenPreservesYearSelectionAndScroll() {
+        runRecreationOnSourceScreenYear(YearLayout.COMPACT)
+    }
+
+    @Test
+    fun recreationOnSourceScreenPreservesYearMonthsSelectionAndScroll() {
+        runRecreationOnSourceScreenYear(YearLayout.MONTHS)
+    }
+
+    private fun runRecreationOnSourceScreenYear(layout: YearLayout) {
         seedYearFixture()
         launch()
         compose.onNodeWithTag("year-tab").performClick()
@@ -143,7 +166,13 @@ class InspectRecreationTest {
         compose.onNodeWithTag("year-mode-events").performClick()
         waitForTag("year-event-$archivedTypeId")
         compose.onNodeWithTag("year-event-$archivedTypeId").performClick()
-        waitUntilTagText("year-legend-title", "LBRP")
+        waitUntilSelected("year-event-$archivedTypeId")
+        waitForTag("year-grid-compact")
+        if (layout == YearLayout.MONTHS) {
+            compose.onNodeWithTag("year-layout-toggle").performScrollTo().performClick()
+            waitForTag("year-grid-months")
+            waitUntilTagText("year-legend-title", "LBRP")
+        }
         compose.onNodeWithTag("year-open-day").performScrollTo()
         val anchorY = anchorY("year-open-day")
 
@@ -153,8 +182,16 @@ class InspectRecreationTest {
         compose.onNodeWithTag("year-mode-events").assertIsSelected()
         compose.onNodeWithTag("year-event-$archivedTypeId").assertIsSelected()
         compose.onNodeWithTag("year-selected-date").assertTextEquals("March 12, 2028")
-        compose.onNodeWithTag("year-legend-title").assertTextEquals("LBRP")
         assertEquals(anchorY, anchorY("year-open-day"), 1.5f)
+        if (layout == YearLayout.COMPACT) {
+            compose.onNodeWithTag("year-grid-compact").assertExists()
+            assertLayoutToggle("Show months", "Compact")
+            compose.onNodeWithTag("year-legend-title").assertDoesNotExist()
+        } else {
+            compose.onNodeWithTag("year-grid-months").assertExists()
+            assertLayoutToggle("Compact view", "Months")
+            compose.onNodeWithTag("year-legend-title").assertTextEquals("LBRP")
+        }
     }
 
     @Test
@@ -222,7 +259,7 @@ class InspectRecreationTest {
         assertNull(saved.libido)
     }
 
-    private fun runYearOriginRestoration(useSystemBack: Boolean) {
+    private fun runYearOriginRestoration(useSystemBack: Boolean, layout: YearLayout) {
         seedYearFixture()
         launch()
         compose.onNodeWithTag("year-tab").performClick()
@@ -230,7 +267,13 @@ class InspectRecreationTest {
         compose.onNodeWithTag("year-mode-events").performClick()
         waitForTag("year-event-$archivedTypeId")
         compose.onNodeWithTag("year-event-$archivedTypeId").performClick()
-        waitUntilTagText("year-legend-title", "LBRP")
+        waitUntilSelected("year-event-$archivedTypeId")
+        waitForTag("year-grid-compact")
+        if (layout == YearLayout.MONTHS) {
+            compose.onNodeWithTag("year-layout-toggle").performScrollTo().performClick()
+            waitForTag("year-grid-months")
+            waitUntilTagText("year-legend-title", "LBRP")
+        }
         compose.onNodeWithTag("year-open-day").performScrollTo()
         val anchorY = anchorY("year-open-day")
 
@@ -255,7 +298,15 @@ class InspectRecreationTest {
         compose.onNodeWithTag("year-mode-events").assertIsSelected()
         compose.onNodeWithTag("year-event-$archivedTypeId").assertIsSelected()
         compose.onNodeWithTag("year-selected-date").assertTextEquals("March 12, 2028")
-        compose.onNodeWithTag("year-legend-title").assertTextEquals("LBRP")
+        if (layout == YearLayout.COMPACT) {
+            compose.onNodeWithTag("year-grid-compact").assertExists()
+            assertLayoutToggle("Show months", "Compact")
+            compose.onNodeWithTag("year-legend-title").assertDoesNotExist()
+        } else {
+            compose.onNodeWithTag("year-grid-months").assertExists()
+            assertLayoutToggle("Compact view", "Months")
+            compose.onNodeWithTag("year-legend-title").assertTextEquals("LBRP")
+        }
 
         // Reopen from the other tab and verify no stale event highlight survives.
         compose.onNodeWithTag("today-tab").performScrollTo().performClick()
@@ -270,6 +321,17 @@ class InspectRecreationTest {
         )
         if (useSystemBack) systemBack() else compose.onNodeWithTag("inspect-back").performClick()
         waitForTag("today-tab")
+    }
+
+    private fun assertLayoutToggle(label: String, currentLayout: String) {
+        val toggle = compose.onNodeWithTag("year-layout-toggle")
+        toggle.assertTextEquals(label)
+        toggle.assert(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.StateDescription,
+                currentLayout,
+            ),
+        )
     }
 
     private fun launch() {
@@ -365,6 +427,14 @@ class InspectRecreationTest {
     private fun waitForContentDescription(description: String) {
         compose.waitUntil(5_000) {
             compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun waitUntilSelected(tag: String) {
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithTag(tag).fetchSemanticsNodes().any { node ->
+                node.config.getOrNull(SemanticsProperties.Selected) == true
+            }
         }
     }
 
