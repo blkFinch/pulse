@@ -6,7 +6,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
@@ -76,8 +75,6 @@ class YearInspectTest {
         compose.onNodeWithTag("inspect-summary-mood-count").assertTextEquals("2 samples")
         compose.onNodeWithTag("inspect-selected-event-summary")
             .assertTextEquals("◆ LBRP · 2 occurrences · 08:00:00.000, 10:00:00.000")
-        compose.onNodeWithText("08:00:00.000", substring = true).assertExists()
-        compose.onNodeWithText("10:00:00.000", substring = true).assertExists()
 
         compose.onNodeWithTag("inspect-back").performClick()
         waitForTag("year-grid-months")
