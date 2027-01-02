@@ -47,6 +47,8 @@ import com.blkfinch.pulse.time.PulseClockEffect
 import com.blkfinch.pulse.ui.capture.CaptureEvents
 import com.blkfinch.pulse.ui.capture.CaptureViewModel
 import com.blkfinch.pulse.ui.events.ManageEventTypesScreen
+import com.blkfinch.pulse.ui.inspect.InspectScreen
+import com.blkfinch.pulse.ui.inspect.InspectViewModel
 import com.blkfinch.pulse.ui.records.DailyRecordsScreen
 import com.blkfinch.pulse.ui.settings.MetricsSettingsScreen
 import com.blkfinch.pulse.ui.settings.SettingsScreen
@@ -55,14 +57,12 @@ import com.blkfinch.pulse.ui.today.TodayScreen
 import com.blkfinch.pulse.ui.today.TodayViewModel
 import com.blkfinch.pulse.ui.year.YearScreen
 import com.blkfinch.pulse.ui.year.YearViewModel
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val PULSE_DATE_FORMAT: DateTimeFormatter =
     DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.US)
-
-private val YEAR_OPEN_DAY_FORMAT: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.US)
 
 @Composable
 fun PulseNav() {
@@ -93,9 +93,36 @@ internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
     val yearScroll = rememberScrollState()
     var destination by rememberSaveable { mutableStateOf(TodayDestination.Today) }
     var selectedTab by rememberSaveable { mutableStateOf(MainTab.Today) }
-    var openedYearDay by rememberSaveable { mutableStateOf<String?>(null) }
+    var inspectDate by rememberSaveable { mutableStateOf<String?>(null) }
+    var inspectEventTypeId by rememberSaveable { mutableStateOf<String?>(null) }
     val backToToday = { destination = TodayDestination.Today }
-    BackHandler(destination != TodayDestination.Today, onBack = backToToday)
+    BackHandler(destination != TodayDestination.Today || inspectDate != null) {
+        if (inspectDate != null) {
+            inspectDate = null
+            inspectEventTypeId = null
+            selectedTab = MainTab.Year
+        } else {
+            backToToday()
+        }
+    }
+
+    inspectDate?.let { dateValue ->
+        val date = LocalDate.parse(dateValue)
+        val inspectViewModel: InspectViewModel = viewModel(
+            key = "inspect-$dateValue-${inspectEventTypeId.orEmpty()}",
+            factory = InspectViewModel.factory(repository, date, inspectEventTypeId),
+        )
+        InspectScreen(
+            viewModel = inspectViewModel,
+            onBack = {
+                inspectDate = null
+                inspectEventTypeId = null
+                selectedTab = MainTab.Year
+            },
+            onEventMutationSucceeded = captureViewModel::onEventMutationSucceeded,
+        )
+        return
+    }
 
     when (destination) {
         TodayDestination.ManageEventTypes -> {
@@ -244,19 +271,11 @@ internal fun PulseNav(repository: PulseRepository, pulseClock: PulseClock) {
                     onSelectDate = yearViewModel::selectDate,
                     onPreviousDay = yearViewModel::previousDay,
                     onNextDay = yearViewModel::nextDay,
-                    onOpenDay = { date -> openedYearDay = date.format(YEAR_OPEN_DAY_FORMAT) },
+                    onOpenDay = { date, eventTypeId ->
+                        inspectEventTypeId = eventTypeId
+                        inspectDate = date.toString()
+                    },
                 )
-                openedYearDay?.let { day ->
-                    Text(
-                        text = "Open day: $day",
-                        style = type.secondary,
-                        color = colors.textPrimary,
-                        modifier = Modifier
-                            .padding(horizontal = dimens.gutter)
-                            .padding(bottom = 16.dp)
-                            .testTag("year-open-result"),
-                    )
-                }
             }
         }
     }
