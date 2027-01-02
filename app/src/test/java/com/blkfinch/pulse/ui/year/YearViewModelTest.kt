@@ -293,6 +293,18 @@ class YearViewModelTest {
     }
 
     @Test
+    fun layoutDefaultsToCompactForInitialAndLoadedState() = runTest(testDispatcher) {
+        val source = FakeYearDataSource()
+        val vm = YearViewModel(source, MutableStateFlow(today), today)
+
+        assertEquals(YearLayout.COMPACT, vm.uiState.value.layout)
+
+        backgroundScope.launch { vm.uiState.collect {} }
+        advanceUntilIdle()
+        assertEquals(YearLayout.COMPACT, vm.uiState.value.layout)
+    }
+
+    @Test
     fun layoutTogglePreservesYearSelectionAndFocusedDate() = runTest(testDispatcher) {
         val source = FakeYearDataSource().apply {
             eventTypes.value = listOf(
@@ -301,6 +313,7 @@ class YearViewModelTest {
             )
         }
         val vm = observeYear(source)
+        assertEquals(YearLayout.COMPACT, vm.uiState.value.layout)
         vm.selectYear(2027)
         vm.selectMode(YearMode.EVENTS)
         vm.selectEventType(secondTypeId)
@@ -308,6 +321,17 @@ class YearViewModelTest {
         vm.selectDate(LocalDate.of(2027, 6, 15))
         advanceUntilIdle()
         assertEquals(LocalDate.of(2027, 6, 15), vm.uiState.value.selectedDate)
+
+        // Explicitly change layout before asserting a transition.
+        vm.selectLayout(YearLayout.MONTHS)
+        advanceUntilIdle()
+        val months = vm.uiState.value
+        assertEquals(YearLayout.MONTHS, months.layout)
+        assertEquals(2027, months.year)
+        assertEquals(YearMode.EVENTS, months.mode)
+        assertEquals(Metric.ENERGY, months.selectedMetric)
+        assertEquals(secondTypeId, months.selectedEventTypeId)
+        assertEquals(LocalDate.of(2027, 6, 15), months.selectedDate)
 
         vm.selectLayout(YearLayout.COMPACT)
         advanceUntilIdle()
@@ -318,16 +342,6 @@ class YearViewModelTest {
         assertEquals(Metric.ENERGY, compact.selectedMetric)
         assertEquals(secondTypeId, compact.selectedEventTypeId)
         assertEquals(LocalDate.of(2027, 6, 15), compact.selectedDate)
-
-        vm.selectLayout(YearLayout.MONTHS)
-        advanceUntilIdle()
-        val months = vm.uiState.value
-        assertEquals(YearLayout.MONTHS, months.layout)
-        assertEquals(2027, months.year)
-        assertEquals(YearMode.EVENTS, months.mode)
-        assertEquals(Metric.ENERGY, months.selectedMetric)
-        assertEquals(secondTypeId, months.selectedEventTypeId)
-        assertEquals(LocalDate.of(2027, 6, 15), months.selectedDate)
     }
 
     @Test

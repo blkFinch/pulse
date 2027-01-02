@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -21,7 +22,6 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,6 +31,7 @@ import com.blkfinch.pulse.data.EventEntity
 import com.blkfinch.pulse.data.EventTypeEntity
 import com.blkfinch.pulse.data.RecordedObservation
 import com.blkfinch.pulse.domain.DefaultMetricCatalog
+import com.blkfinch.pulse.domain.Metric
 import com.blkfinch.pulse.domain.MetricDefinition
 import com.blkfinch.pulse.domain.ObservationTime
 import com.blkfinch.pulse.ui.theme.PulseTheme
@@ -59,50 +60,57 @@ class YearScreenTest {
     private val fixedInstant = Instant.parse("2028-01-01T00:00:00Z")
 
     @Test
-    fun monthsAndCompactLayoutsRenderLeapYearWithImpossibleDatesAbsent() {
+    fun compactLayoutOpensFirstWithLeapYearAndAbsentChromeInBothModes() {
         val source = FakeYearDataSource().apply {
             checkIns.value = listOf(
                 checkIn("2028-02-29T18:00:00Z", mood = 4, energy = null, libido = null),
             )
+            eventTypes.value = listOf(eventType(firstTypeId, "LBRP", sortOrder = 0))
         }
         launchYear(source)
 
-        waitForTag("year-grid-months")
-        waitForText("JAN")
-        compose.onNodeWithText("DEC").assertExists()
-        compose.onNodeWithTag("year-cell-2028-02-29").assertExists()
-        compose.onNodeWithTag("year-cell-2028-02-30").assertDoesNotExist()
-        compose.onNodeWithTag("year-label").assertTextEquals("2028")
-
-        compose.onNodeWithTag("year-layout-compact").performClick()
         waitForTag("year-grid-compact")
-        compose.onNodeWithTag("year-layout-compact").assertIsSelected()
+        assertLayoutToggle("Show months", "Compact")
+        assertEquals(1, compose.onAllNodesWithTag("year-layout-toggle").fetchSemanticsNodes().size)
+        compose.onNodeWithTag("year-grid-months").assertDoesNotExist()
+        compose.onNodeWithTag("year-layout-months").assertDoesNotExist()
+        compose.onNodeWithTag("year-layout-compact").assertDoesNotExist()
+        compose.onNodeWithTag("year-legend-title").assertDoesNotExist()
+        compose.onNodeWithTag("year-legend-rating-1").assertDoesNotExist()
+        compose.onNodeWithTag("year-legend-missing").assertDoesNotExist()
+        compose.onNodeWithTag("year-total-days").assertDoesNotExist()
+        compose.onNodeWithTag("year-total-value").assertDoesNotExist()
         compose.onNodeWithTag("year-label").assertTextEquals("2028")
         compose.onNodeWithTag("year-cell-2028-01-01").assertExists()
         compose.onNodeWithTag("year-cell-2028-02-29").assertExists()
         compose.onNodeWithTag("year-cell-2028-12-31").assertExists()
+        compose.onNodeWithTag("year-cell-2028-02-30").assertDoesNotExist()
+        assertEquals(366, yearCellCount())
 
-        val cells = compose.onAllNodes(
-            SemanticsMatcher("year cell") { node ->
-                node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("year-cell-") == true
-            },
-        ).fetchSemanticsNodes()
-        assertEquals(366, cells.size)
+        // Events mode also omits the title, key and totals in Compact.
+        compose.onNodeWithTag("year-mode-events").performClick()
+        waitForTag("year-event-$firstTypeId")
+        compose.onNodeWithTag("year-grid-compact").assertExists()
+        assertLayoutToggle("Show months", "Compact")
+        compose.onNodeWithTag("year-legend-title").assertDoesNotExist()
+        compose.onNodeWithTag("year-legend-count-1").assertDoesNotExist()
+        compose.onNodeWithTag("year-total-days").assertDoesNotExist()
+        compose.onNodeWithTag("year-total-value").assertDoesNotExist()
 
-        // Compact layout also renders the full common year without leap-day padding.
-        compose.onNodeWithContentDescription("Previous year").performClick()
+        compose.onNodeWithTag("year-mode-metrics").performClick()
+        waitForTag("year-metric-mood")
+        compose.onNodeWithTag("year-grid-compact").assertExists()
+        assertLayoutToggle("Show months", "Compact")
+
+        // Compact also renders the full common year without leap-day padding.
+        compose.onNodeWithContentDescription("Previous year").performScrollTo().performClick()
         waitUntilTagText("year-label", "2027")
         waitForTag("year-grid-compact")
-        compose.onNodeWithTag("year-layout-compact").assertIsSelected()
+        assertLayoutToggle("Show months", "Compact")
         compose.onNodeWithTag("year-cell-2027-01-01").assertExists()
         compose.onNodeWithTag("year-cell-2027-12-31").assertExists()
         compose.onNodeWithTag("year-cell-2027-02-29").assertDoesNotExist()
-        val commonYearCells = compose.onAllNodes(
-            SemanticsMatcher("year cell") { node ->
-                node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("year-cell-") == true
-            },
-        ).fetchSemanticsNodes()
-        assertEquals(365, commonYearCells.size)
+        assertEquals(365, yearCellCount())
     }
 
     @Test
@@ -111,9 +119,8 @@ class YearScreenTest {
         val source = FakeYearDataSource()
         launchYear(source) { date, _ -> opened.set(date) }
 
-        waitForTag("year-layout-compact")
-        compose.onNodeWithTag("year-layout-compact").performClick()
         waitForTag("year-grid-compact")
+        assertLayoutToggle("Show months", "Compact")
 
         compose.onNodeWithTag("year-cell-2028-01-01").performScrollTo().performClick()
         assertEquals(LocalDate.of(2028, 1, 1), opened.get())
@@ -126,7 +133,7 @@ class YearScreenTest {
     }
 
     @Test
-    fun yearNavigationControlsChangeYearAndRefreshTotals() {
+    fun yearNavigationControlsChangeYearAndRefreshTotalsInMonths() {
         val source = FakeYearDataSource().apply {
             checkIns.value = listOf(
                 checkIn("2028-03-10T15:00:00Z", mood = 3, energy = null, libido = null),
@@ -135,6 +142,9 @@ class YearScreenTest {
         }
         launchYear(source)
 
+        waitForTag("year-grid-compact")
+        openMonths()
+        assertLayoutToggle("Compact view", "Months")
         waitForTag("year-total-value")
         compose.onNodeWithTag("year-label").assertTextEquals("2028")
         compose.onNodeWithTag("year-total-days").assertTextEquals("1 day")
@@ -162,8 +172,6 @@ class YearScreenTest {
             )
         }
         launchYear(source)
-        waitForTag("year-layout-compact")
-        compose.onNodeWithTag("year-layout-compact").performClick()
         waitForTag("year-grid-compact")
 
         // Leap day with rating 1 is recorded, not missing data.
@@ -171,8 +179,16 @@ class YearScreenTest {
         compose.onNodeWithContentDescription("March 9, 2028. Mood. No data.").assertExists()
         compose.onNodeWithContentDescription("March 11, 2028. Mood. Future.").assertExists()
         compose.onNodeWithTag("year-cell-2028-02-30").assertDoesNotExist()
+        compose.onNodeWithTag("year-total-days").assertDoesNotExist()
+        compose.onNodeWithTag("year-legend-title").assertDoesNotExist()
+
+        // Enter Months explicitly for the legend and totals.
+        openMonths()
+        assertLayoutToggle("Compact view", "Months")
+        waitForTag("year-total-days")
         compose.onNodeWithTag("year-total-days").assertTextEquals("2 days")
         compose.onNodeWithTag("year-total-value").assertTextEquals("2.0")
+        compose.onNodeWithTag("year-legend-title").assertTextEquals("MOOD")
 
         compose.onNodeWithTag("year-metric-libido").performScrollTo().performClick()
         waitForContentDescription("February 29, 2028. Libido. No data.")
@@ -183,6 +199,14 @@ class YearScreenTest {
         compose.onNodeWithTag("year-legend-title").assertTextEquals("LIBIDO")
         compose.onNodeWithTag("year-total-days").assertTextEquals("0 days")
         compose.onNodeWithTag("year-total-value").assertTextEquals("—")
+
+        // Switching back preserves selections.
+        openCompact()
+        assertLayoutToggle("Show months", "Compact")
+        compose.onNodeWithTag("year-metric-libido").assertIsSelected()
+        waitForContentDescription("February 29, 2028. Libido. No data.")
+        compose.onNodeWithTag("year-total-days").assertDoesNotExist()
+        compose.onNodeWithTag("year-legend-title").assertDoesNotExist()
     }
 
     @Test
@@ -205,6 +229,8 @@ class YearScreenTest {
         }
         launchYear(source)
 
+        waitForTag("year-grid-compact")
+        openMonths()
         waitForTag("year-legend-title")
         waitUntilTagText("year-legend-title", "MOOD")
         for (score in 1..5) {
@@ -217,8 +243,9 @@ class YearScreenTest {
         compose.onNodeWithTag("year-total-days").assertTextEquals("2 days")
         compose.onNodeWithTag("year-total-value").assertTextEquals("4.0")
 
-        compose.onNodeWithTag("year-mode-events").performClick()
+        compose.onNodeWithTag("year-mode-events").performScrollTo().performClick()
         waitForTag("year-event-$firstTypeId")
+        compose.onNodeWithTag("year-event-$firstTypeId").assertExists()
         compose.onNodeWithTag("year-event-$secondTypeId").assertExists()
         compose.onNodeWithTag("year-legend-title").assertTextEquals("LBRP")
         for (category in 1..5) {
@@ -236,6 +263,36 @@ class YearScreenTest {
         compose.onNodeWithTag("year-total-value").assertTextEquals("0")
     }
 
+    @Test
+    fun renamedMetricDefinitionAppearsInMonthsLegendAndCells() {
+        val source = FakeYearDataSource().apply {
+            checkIns.value = listOf(
+                checkIn("2028-03-10T15:00:00Z", mood = 5, energy = null, libido = null),
+            )
+            definitions.value = DefaultMetricCatalog.definitions.map { definition ->
+                if (definition.metric == Metric.MOOD) {
+                    MetricDefinition(
+                        metric = Metric.MOOD,
+                        name = "Spirit",
+                        descriptors = listOf("Lowest", "Low", "Steady", "High", "Highest"),
+                    )
+                } else {
+                    definition
+                }
+            }
+        }
+        launchYear(source)
+
+        waitForTag("year-grid-compact")
+        openMonths()
+        waitUntilTagText("year-legend-title", "SPIRIT")
+        compose.onNodeWithTag("year-legend-title").assertTextEquals("SPIRIT")
+        compose.onNodeWithContentDescription("Rating 5, Highest").assertExists()
+        waitForContentDescription("March 10, 2028. Spirit. Average 5.0 from 1 sample.")
+        compose.onNodeWithTag("year-total-days").assertTextEquals("1 day")
+        compose.onNodeWithTag("year-total-value").assertTextEquals("5.0")
+    }
+
     private fun launchYear(
         source: YearDataSource,
         onOpenDay: (LocalDate, String?) -> Unit = { _, _ -> },
@@ -246,6 +303,33 @@ class YearScreenTest {
             }
         }
     }
+
+    private fun openMonths() {
+        compose.onNodeWithTag("year-layout-toggle").performScrollTo().performClick()
+        waitForTag("year-grid-months")
+    }
+
+    private fun openCompact() {
+        compose.onNodeWithTag("year-layout-toggle").performScrollTo().performClick()
+        waitForTag("year-grid-compact")
+    }
+
+    private fun assertLayoutToggle(label: String, currentLayout: String) {
+        val toggle = compose.onNodeWithTag("year-layout-toggle")
+        toggle.assertTextEquals(label)
+        toggle.assert(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.StateDescription,
+                currentLayout,
+            ),
+        )
+    }
+
+    private fun yearCellCount(): Int = compose.onAllNodes(
+        SemanticsMatcher("year cell") { node ->
+            node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("year-cell-") == true
+        },
+    ).fetchSemanticsNodes().size
 
     private fun waitForTag(tag: String) {
         compose.waitUntil(timeoutMillis = 5_000) {

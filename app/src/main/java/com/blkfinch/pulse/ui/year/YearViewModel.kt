@@ -68,7 +68,7 @@ data class YearUiState(
     val year: Int,
     val today: LocalDate,
     val mode: YearMode = YearMode.METRICS,
-    val layout: YearLayout = YearLayout.MONTHS,
+    val layout: YearLayout = YearLayout.COMPACT,
     val selectedMetric: Metric = Metric.MOOD,
     val selectedEventTypeId: String? = null,
     val metricDefinitions: List<MetricDefinition> = DefaultMetricCatalog.definitions,
@@ -166,7 +166,7 @@ class YearViewModel(
 ) : ViewModel() {
     private val selectedYear = MutableStateFlow(initialToday.year)
     private val mode = MutableStateFlow(YearMode.METRICS)
-    private val layout = MutableStateFlow(YearLayout.MONTHS)
+    private val layout = MutableStateFlow(YearLayout.COMPACT)
     private val selectedMetric = MutableStateFlow(Metric.MOOD)
     private val selectedEventTypeId = MutableStateFlow<String?>(null)
     private val focusedDate = MutableStateFlow<LocalDate?>(null)
