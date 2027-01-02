@@ -133,6 +133,7 @@ class InspectViewModel(
         initialValue = InspectUiState(initialDate, selectedEventTypeId),
     )
 
+    fun resetDate(date: LocalDate) { selectedDate.value = date }
     fun previousDay() { selectedDate.value = selectedDate.value.minusDays(1) }
     fun nextDay() { selectedDate.value = selectedDate.value.plusDays(1) }
 

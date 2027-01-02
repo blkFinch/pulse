@@ -115,7 +115,11 @@ fun InspectScreen(
             Metric.entries.forEach { metric ->
                 val definition = state.metricDefinitions.definitionFor(metric)
                 val summary = state.aggregation.summaryFor(metric)
-                Column(modifier = Modifier.testTag("inspect-summary-${metric.wireKey}")) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("inspect-summary-${metric.wireKey}"),
+                ) {
                     Text(definition?.name ?: metric.wireKey, style = type.secondary, color = colors.textSecondary)
                     Text(summary.mean?.let { String.format(Locale.ROOT, "%.1f", it) } ?: "—",
                         style = type.body, color = colors.textPrimary,
