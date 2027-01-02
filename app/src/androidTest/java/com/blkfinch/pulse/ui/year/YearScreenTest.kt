@@ -9,7 +9,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -44,6 +48,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -293,6 +298,139 @@ class YearScreenTest {
         compose.onNodeWithTag("year-total-value").assertTextEquals("5.0")
     }
 
+    @Test
+    fun monthsLayoutTransposesTwelveMonthsWithValidBoundsAndAlignment() {
+        val source = FakeYearDataSource().apply {
+            checkIns.value = listOf(
+                checkIn("2028-02-29T18:00:00Z", mood = 4, energy = null, libido = null),
+            )
+        }
+        launchYear(source)
+        waitForTag("year-grid-compact")
+        openMonths()
+        compose.onNodeWithTag("year-month-header-row").assertExists()
+        val rootWidth = compose.onRoot().fetchSemanticsNode().size.width.toFloat()
+
+        // Twelve equal month columns with January left of December inside the safe width.
+        val headerBounds = (1..12).map { month -> boundsOf("year-month-header-$month") }
+        headerBounds.forEach { bounds ->
+            assertTrue(
+                "Month header should stay inside the safe width",
+                bounds.left >= 0f && bounds.right <= rootWidth + 0.5f,
+            )
+            assertEquals(headerBounds[0].width, bounds.width, 0.5f)
+        }
+        (1..11).forEach { index ->
+            assertTrue(headerBounds[index].left > headerBounds[index - 1].left)
+        }
+        for (day in 1..31) {
+            val suffix = day.toString().padStart(2, '0')
+            val january = boundsOf("year-cell-2028-01-$suffix")
+            val december = boundsOf("year-cell-2028-12-$suffix")
+            assertTrue(january.left >= 0f && january.right <= rootWidth + 0.5f)
+            assertTrue(december.left >= 0f && december.right <= rootWidth + 0.5f)
+        }
+
+        // February header centers over its column; day labels center on each row.
+        val februaryHeader = boundsOf("year-month-header-2")
+        val februaryCell = boundsOf("year-cell-2028-02-15")
+        assertEquals(centerX(februaryHeader), centerX(februaryCell), 1f)
+        val dayLabel15 = boundsOf("year-day-label-15")
+        val row15Cell = boundsOf("year-cell-2028-01-15")
+        assertEquals(centerY(dayLabel15), centerY(row15Cell), 1f)
+
+        // Thirty-one day rows and labels.
+        for (day in 1..31) {
+            compose.onNodeWithTag("year-month-day-row-$day").assertExists()
+            compose.onNodeWithTag("year-day-label-$day").assertExists()
+        }
+        val rowCount = compose.onAllNodes(
+            SemanticsMatcher("month day row") { node ->
+                node.config.getOrNull(SemanticsProperties.TestTag)
+                    ?.startsWith("year-month-day-row-") == true
+            },
+        ).fetchSemanticsNodes().size
+        assertEquals(31, rowCount)
+
+        // Months has no horizontal pan; a horizontal swipe leaves columns put.
+        compose.onNodeWithTag("year-grid-months").assert(
+            SemanticsMatcher.keyNotDefined(SemanticsProperties.HorizontalScrollAxisRange),
+        )
+        val beforeSwipe = boundsOf("year-month-header-1")
+        compose.onRoot().performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        val afterSwipe = boundsOf("year-month-header-1")
+        assertEquals(beforeSwipe.left, afterSwipe.left, 0.5f)
+        assertEquals(beforeSwipe.right, afterSwipe.right, 0.5f)
+
+        // Leap year has 366 unique valid dates and no impossible cells.
+        val leapTags = yearCellTags()
+        assertEquals(366, leapTags.size)
+        assertEquals(366, leapTags.distinct().size)
+        val leapDates = leapTags.map { tag -> LocalDate.parse(tag.removePrefix("year-cell-")) }
+        assertEquals(366, leapDates.distinct().size)
+        assertTrue(leapDates.all { it.year == 2028 })
+        compose.onNodeWithTag("year-cell-2028-02-30").assertDoesNotExist()
+        compose.onNodeWithTag("year-cell-2028-04-31").assertDoesNotExist()
+
+        // Common year has 365 cells and no February 29 or April 31.
+        compose.onNodeWithContentDescription("Previous year").performScrollTo().performClick()
+        waitUntilTagText("year-label", "2027")
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithTag("year-cell-2027-01-01").fetchSemanticsNodes().isNotEmpty()
+        }
+        val commonTags = yearCellTags()
+        assertEquals(365, commonTags.size)
+        assertEquals(365, commonTags.distinct().size)
+        compose.onNodeWithTag("year-cell-2027-02-29").assertDoesNotExist()
+        compose.onNodeWithTag("year-cell-2027-04-31").assertDoesNotExist()
+        compose.onNodeWithTag("year-cell-2028-02-30").assertDoesNotExist()
+    }
+
+    @Test
+    fun monthsLayoutOpensLeapDayDecember31AndFutureDateLikeCompact() {
+        val opened = AtomicReference<LocalDate?>(null)
+        val source = FakeYearDataSource().apply {
+            checkIns.value = listOf(
+                checkIn("2028-02-29T18:00:00Z", mood = 4, energy = null, libido = null),
+            )
+        }
+        launchYear(source) { date, _ -> opened.set(date) }
+        waitForTag("year-grid-compact")
+        val descriptions = listOf(
+            "February 29, 2028. Mood. Average 4.0 from 1 sample.",
+            "March 10, 2028. Mood. No data.",
+            "March 11, 2028. Mood. Future.",
+        )
+        descriptions.forEach { description ->
+            compose.onNodeWithContentDescription(description).assertExists()
+        }
+
+        openMonths()
+        descriptions.forEach { description ->
+            compose.onNodeWithContentDescription(description).assertExists()
+        }
+
+        compose.onNodeWithTag("year-cell-2028-02-29").performScrollTo().performClick()
+        assertEquals(LocalDate.of(2028, 2, 29), opened.get())
+        compose.onNodeWithTag("year-selected-date").assertTextEquals("February 29, 2028")
+
+        compose.onNodeWithTag("year-cell-2028-12-31").performScrollTo().performClick()
+        assertEquals(LocalDate.of(2028, 12, 31), opened.get())
+        compose.onNodeWithTag("year-selected-date").assertTextEquals("December 31, 2028")
+
+        compose.onNodeWithTag("year-cell-2028-03-11").performScrollTo().performClick()
+        assertEquals(LocalDate.of(2028, 3, 11), opened.get())
+        compose.onNodeWithTag("year-selected-date").assertTextEquals("March 11, 2028")
+
+        // Switching layouts preserves the selected date and the same descriptions.
+        openCompact()
+        compose.onNodeWithTag("year-selected-date").assertTextEquals("March 11, 2028")
+        descriptions.forEach { description ->
+            compose.onNodeWithContentDescription(description).assertExists()
+        }
+    }
+
     private fun launchYear(
         source: YearDataSource,
         onOpenDay: (LocalDate, String?) -> Unit = { _, _ -> },
@@ -324,6 +462,23 @@ class YearScreenTest {
             ),
         )
     }
+
+    private fun boundsOf(tag: String): Rect {
+        val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
+        val x = node.positionInRoot.x
+        val y = node.positionInRoot.y
+        return Rect(x, y, x + node.size.width, y + node.size.height)
+    }
+
+    private fun centerX(bounds: Rect): Float = (bounds.left + bounds.right) / 2f
+
+    private fun centerY(bounds: Rect): Float = (bounds.top + bounds.bottom) / 2f
+
+    private fun yearCellTags(): List<String> = compose.onAllNodes(
+        SemanticsMatcher("year cell") { node ->
+            node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("year-cell-") == true
+        },
+    ).fetchSemanticsNodes().mapNotNull { it.config.getOrNull(SemanticsProperties.TestTag) }
 
     private fun yearCellCount(): Int = compose.onAllNodes(
         SemanticsMatcher("year cell") { node ->

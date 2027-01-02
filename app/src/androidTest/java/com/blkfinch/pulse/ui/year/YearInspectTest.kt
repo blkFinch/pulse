@@ -33,6 +33,7 @@ import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -199,6 +200,34 @@ class YearInspectTest {
         assertEventTotals(days = "1 day", occurrences = "6")
         compose.onNodeWithTag("year-legend-count-5").assertExists()
         compose.onNodeWithContentDescription("5 or more occurrences").assertExists()
+    }
+
+    @Test
+    fun openEventOnlyDateFromTransposedMonthsGridAndRestoreSameVisibleRow() {
+        seedThreeOccurrenceFixture()
+        launch()
+        openLbrpYear()
+        compose.onNodeWithTag("year-layout-toggle").performScrollTo().performClick()
+        waitForTag("year-grid-months")
+
+        val eventOnlyCell = compose.onNodeWithTag("year-cell-2028-03-11")
+        eventOnlyCell.performScrollTo()
+        compose.waitForIdle()
+        val beforeY = eventOnlyCell.fetchSemanticsNode().positionInRoot.y
+        compose.onNodeWithTag("year-day-label-11").assertIsDisplayed()
+
+        eventOnlyCell.performClick()
+        waitForTag("inspect-no-ratings")
+        compose.onNodeWithTag("inspect-selected-event-summary")
+            .assertTextEquals("◆ LBRP · 1 occurrence · 09:00:00.000")
+        compose.onNodeWithTag("inspect-summary-mood-value").assertTextEquals("—")
+
+        compose.onNodeWithTag("inspect-back").performClick()
+        waitForTag("year-grid-months")
+        val restored = compose.onNodeWithTag("year-cell-2028-03-11")
+        restored.assertIsDisplayed()
+        assertEquals(beforeY, restored.fetchSemanticsNode().positionInRoot.y, 1.5f)
+        compose.onNodeWithTag("year-day-label-11").assertIsDisplayed()
     }
 
     private fun seedThreeOccurrenceFixture() = runBlocking {
