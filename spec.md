@@ -42,7 +42,7 @@ Treat this as a future interoperability goal, not as a requirement of the first 
 
 1. **Answer a prompt.** Tap “Time for a check-in”. Select MOOD 4, ENERGY 2, LIBIDO 3. Tap Save. Return immediately to the previous activity.
 2. **Skip a metric.** Open CAPTURE manually. Rate mood 1 in the morning and 5 in the evening. Leave libido unselected both times. With no other samples that day, INSPECT shows mood 3.0 and no libido average. YEAR shows the mood pixel in category 3 and the libido pixel as missing.
-3. **Log a practice.** Create LBRP on the phone. Tap it twice on a day with several check-ins and once on a day with none. Select LBRP in YEAR. Both layouts show two days and three occurrences. Tap the second day. INSPECT shows one timestamp and blank ratings.
+3. **Log a practice.** Create LBRP on the phone. Tap it twice on a day with several check-ins and once on a day with none. Select LBRP in YEAR. Both layouts mark the same two days. Months reports three occurrences. Tap the second day. INSPECT shows one timestamp and blank ratings.
 4. **Check a pattern.** Select ENERGY in RHYTHM for the last 30 days. Compare afternoon averages and sample counts with the morning bins. A gap means there were no samples in that bin.
 5. **Ignore a prompt.** Dismiss the notification. No record is created. Manual capture remains available.
 
@@ -79,8 +79,8 @@ CAPTURE is the primary screen. Keep it compact. Open it manually on Today at any
 - Three compact five-point rating controls in stable slot order, labeled with their current names.
 - Provide one Save button with clear feedback. Disable it whenever no metric is selected.
 - Build the button grid from active event types in the user's chosen order. Each tap logs an event immediately, even when Save is disabled, and leaves unsaved ratings untouched.
-- Keep event type management outside the one-tap capture path.
-- Offer timestamp correction and undo for events.
+- Manage types in Settings → Event types alongside Metrics, even if every type is archived. Keep management out of both capture forms.
+- After an event commits, show its name, local time and contextual Undo for that occurrence. Correct timestamps in Inspect.
 - No mandatory notes, onboarding questionnaire, or analytics in the capture path.
 
 Collect three independent subjective ratings on a 1–5 ordinal scale.
@@ -126,41 +126,18 @@ Defer categories, notes, duration, and additional metadata. Keep quick capture f
 
 ### Year view
 
-YEAR is a year-in-pixels overview with two modes. Each day gets one cell.
+YEAR opens in Compact on a fresh start. Both layouts keep year navigation, Metrics / Events and individual selection, including archived event types. Switching layout preserves year, mode, metric, event type and selected date.
 
-- **Metrics** — Choose mood, energy, or libido. Color each day by its mean rating and show days logged and the annual average.
-- **Events** — Choose one event type, including archived types. Shade days using the count categories 1, 2, 3, 4, and 5+. Show the number of distinct days recorded and the exact total number of occurrences. A blank past day means no occurrence was logged. Whether the activity happened is unknown.
+- **Compact** fills left to right from January 1 with 365 or 366 unlabeled chronological pixels. Prioritize seeing the whole grid in portrait. Omit the legend, repeated selection heading and annual statistics in both modes. Offer “Show months”.
+- **Months** fits January through December across the portrait width with days 1–31 down the side. Allow vertical scrolling. Include the legend and summary for the current selection. Offer “Compact view”.
+- **Metrics** color each date by its selected metric’s daily mean. Months shows included days and annual mean.
+- **Events** use count categories 1, 2, 3, 4 and 5+. Months shows distinct days and exact total occurrences. A blank past day means no occurrence was logged. Whether the activity happened is unknown.
 
-Both modes share the same controls and calendar behavior.
+Distinguish recorded, missing and future dates. Leave impossible dates empty and inaccessible. Give valid cells accessible date and value or state descriptions. Tap a date or use full-size day controls and Open day to inspect it. Preserve readability and allow vertical scrolling.
 
-- Month rows with day-of-month columns; support all valid dates including leap years.
-- Show the year and a legend for the selected rating or event count.
-- Distinguish days with data, past/current days without data, future dates, and nonexistent dates.
-- Tap any valid day to inspect its observations.
-- Support navigation to previous years.
+### Today summary
 
-Conceptual layout:
-
-```text
-PULSE_
-ANNUAL TELEMETRY / 2026
-
-[ METRICS ] [ EVENTS ]
-[ MOOD ] [ ENERGY ] [ LIBIDO ]
-
-     01  05  10  15  20  25  31
-JAN  ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪
-FEB  ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪
-...
-DEC  ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪
-
-LOW  [1] [2] [3] [4] [5]  HIGH
-DAYS LOGGED / ANNUAL AVG
-```
-
-On narrow displays, maintain readable cell spacing and allow enlarged interaction or scrolling where necessary.
-
-Offer a compact layout in both modes with one unlabeled cell per day in chronological order, 365 cells in ordinary years and 366 in leap years. Keep accessible date and value descriptions in both layouts.
+Keep Daily records in the daily summary, accessible even without observations. Keep expandable check-in and event history independent. Opening details must preserve unsaved ratings.
 
 ### Today preview
 
@@ -178,7 +155,7 @@ RHYTHM charts average ratings by local time of day across a selected date range.
 
 ### Inspect
 
-Open INSPECT from YEAR for a single day.
+INSPECT is the single detailed daily view. Today opens the current local date without a type filter. Year opens the selected date, passing the type ID only in Events mode. Support previous and next day, timestamp correction and confirmed deletion. Both system and visible Back restore the source tab, selections, scroll and any Today draft and history expansion, including after configuration changes and activity recreation.
 
 - Show daily averages and observation counts for each metric.
 - Plot actual time-stamped rating samples.
@@ -256,7 +233,7 @@ Stable UUIDs permit later export, import, deduplication, and integration. Keep U
 - If count is zero, the average is null.
 - Metric pixels use the daily mean rounded to the nearest whole-number palette category, with half values rounded upward. Show the mean to one decimal place in INSPECT.
 - Event pixels count occurrences grouped by `event_type_id` and recorded `local_date`. Count directly from events so multiple check-ins cannot inflate the total and days without ratings still appear.
-- Annual average = mean of the unrounded daily means, giving each logged day equal weight. Exclude missing days. In YEAR, display the annual average to one decimal place and show the number of included days.
+- Annual average = mean of the unrounded daily means, giving each logged day equal weight. Exclude missing days. In YEAR’s Months layout, display the annual average to one decimal place and show the number of included days.
 - Rhythm chart = arithmetic mean of non-null raw ratings in each selected local-time bucket, with counts. Document that more frequent logging can weight the result toward heavily sampled days.
 - Preserve full raw values; summaries are reproducible.
 - Ratings are ordinal, so arithmetic averages are a practical descriptive convention, not a precise clinical measurement.
@@ -324,9 +301,9 @@ A milestone is complete when every exit criterion for that milestone is met. The
 **Exit criteria**
 
 - [ ] Implement daily and annual aggregation.
-- [ ] Build both YEAR layouts with metric and event selectors, count legends, and annual totals.
+- [ ] Build both YEAR layouts with metric and event selectors. Show legends and annual totals in Months.
 - [ ] Handle leap years, invalid dates, missing data, and future dates.
-- [ ] Build basic INSPECT screen with event timeline.
+- [ ] Open the same INSPECT timeline from Today and Year and restore the originating screen on Back.
 - [ ] Establish the brutalist visual style and accessibility semantics.
 
 ### Milestone 3 — Daily rhythm and prompts
@@ -355,12 +332,12 @@ A milestone is complete when every exit criterion for that milestone is met. The
 - Capturing three ratings takes under ten seconds in ordinary use.
 - With all ratings unselected, Save is disabled and event logging still works. Select only mood, log another event, then save. Mood retains its selected value and the other two ratings are null.
 - Every default can be renamed and archived. Creating, renaming, or reactivating a type cannot produce duplicate active names.
-- Create LBRP on the phone. Log it twice on a day with several check-ins and once on a day without any. Both YEAR layouts show two days and three occurrences. INSPECT shows each timestamp and leaves missing ratings blank.
+- Create LBRP on the phone. Log it twice on a day with several check-ins and once on a day without any. Both YEAR layouts mark the same two dates. Months reports two days and three occurrences. INSPECT shows each timestamp and leaves missing ratings blank.
 - Rename and archive LBRP. Its button disappears, its history remains available under the same ID, and reactivation restores the button.
-- Log six occurrences of one type on a single day. Both YEAR layouts show the 5+ category and count all six occurrences.
+- Log six occurrences of one type on a single day. Both YEAR layouts show the 5+ category and announce six occurrences. Months totals all six.
 - Year pixels match independently calculated daily means.
 - Switching metrics updates averages, missing states, and sample counts.
-- A day with ratings 1 and 5 displays a mean of 3.0 in INSPECT. If it is the only logged day for that metric, YEAR shows an annual average of 3.0. A missing day displays no average.
+- A day with ratings 1 and 5 displays a mean of 3.0 in INSPECT. If it is the only logged day for that metric, YEAR’s Months layout shows an annual average of 3.0. A missing day displays no average.
 - A day with mood ratings but no libido ratings appears in MOOD and remains missing in LIBIDO.
 - With two-hour buckets, RHYTHM groups 01:59 and 02:00 into separate buckets. All three date ranges include samples recorded so far today.
 - Leap years, timezone travel, and daylight saving transitions have test coverage.

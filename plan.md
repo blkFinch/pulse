@@ -23,7 +23,7 @@ Follow the [Milestone 1 implementation steps](plans/01-working-capture.md). Merg
 | Milestone | Pull requests | Exit evidence |
 | --- | --- | --- |
 | [1 · Working capture](plans/01-working-capture.md) | 1.1 shell → 1.2 storage → 1.3 capture → [1.3.1 visual refinement](plans/01-working-capture.md#131-today-and-capture-visual-refinement) → 1.4 events and edits → 1.5 export → 1.6 signed upgrade | Installable APK, durable synthetic records and independently readable export |
-| 2 · Pixel tracker | 2.1 aggregation (complete) → [1.7 Configurable metrics](plans/01-7-configurable-metrics.md) → 2.2 Year → 2.3 Inspect | Both grids open the same records and agree on totals |
+| 2 · Pixel tracker | 2.1 aggregation (complete) → [1.7 Configurable metrics](plans/01-7-configurable-metrics.md) → 2.2 Year → 2.3 Inspect (2.1–2.3 complete) → [2.4 UI refinement and navigation consolidation](plans/02-4-ui-refinement.md) | Both origins restore state after Inspect, both grids agree and Months reports totals |
 | 3 · Rhythm and reminders | 3.1 Rhythm → [3.1.1 Today preview](#311-today-rhythm-preview) → 3.2 reminders | Raw bucket counts and timed notification capture on S24 |
 | 4 · Personal release | 4.1 restore → 4.2 release checks | Atomic replacement, offline use and a week on device |
 
@@ -66,7 +66,7 @@ Reuse M1.3’s `domain/DailyAggregation.kt` for each metric’s daily mean and c
 
 In `YearSummaryTest.kt`, reuse the M1.3 fixture. Expect an annual Mood mean of 3.0 and no Libido mean. Add a second day with one Mood 5 and expect 4.0 annually. An event-only leap day leaves that average unchanged. Separately verify that a daily mean of 2.5 produces pixel category 3 while the annual mean for that day alone remains 2.5.
 
-### 2.2 Year
+### 2.2 Year (completed baseline before 2.4)
 
 Depend on 1.7. Resolve selector, legend and accessible cell text by slot ID. Test Pain after a rename with identical pixel categories and counts.
 
@@ -76,7 +76,7 @@ Implement year navigation, Metrics/Events mode, metric or active/archived type s
 
 Switch from Mood to missing Libido and verify the mean, count and pixel state all change. Add `YearViewModelTest.kt` and device test `YearScreenTest.kt` for selection, exact totals, leap day, missing/future/invalid/rating-1 distinction, and accessible date/value labels.
 
-### 2.3 Inspect
+### 2.3 Inspect (completed baseline before 2.4)
 
 Show current names and descriptors in summaries, samples, editing and semantics. Test a historical Pain rating and a missing rating.
 
@@ -88,13 +88,19 @@ In device test `YearInspectTest.kt`, log LBRP twice on a day with several check-
 
 **Proof** — Run both shared checks. Exercise both layouts on leap-year fixtures and inspect event-only dates.
 
+### 2.4 UI refinement and navigation consolidation
+
+After 2.3 and PR #28, follow the [2.4 implementation plan](plans/02-4-ui-refinement.md). Move event management to Settings and open Inspect from the Today summary. Restore either origin on Back. Default to Compact with a secondary layout action. Transpose Months to twelve columns and keep legends and annual totals there alone. These requirements supersede the 2.2 grid orientation and 2.2–2.3 expectations for visible totals in both layouts.
+
+Require navigation and recreation regressions, identical day data across layouts and S24 accessibility and fit evidence before 3.1.
+
 ## Milestone 3 — Rhythm and reminders
 
 ### 3.1 Rhythm
 
 Use current definitions for series labels, readings and accessibility, including the Today preview. Test a renamed series retains its shape, counts and bucket values.
 
-After M2.3, add `domain/RhythmSummary.kt` and `ui/rhythm/{RhythmScreen,RhythmViewModel,RhythmPlot}.kt`. Connect the recorded-date query to `ui/PulseNav.kt` through Rhythm’s ViewModel.
+After M2.4, add `domain/RhythmSummary.kt` and `ui/rhythm/{RhythmScreen,RhythmViewModel,RhythmPlot}.kt`. Connect the recorded-date query to `ui/PulseNav.kt` through Rhythm’s ViewModel.
 
 Use 7/30/90 local calendar days including today so far, default 30. Use midnight-aligned 1/2/4-hour buckets, default 2, start-inclusive/end-exclusive. Average each metric’s own non-null raw samples and show sample count. Keep axes fixed at 1–5 and 00–24. All series begin visible. At least one remains visible. Encode Mood/Energy/Libido with circle/square/diamond across curve, legend, cursor and readings.
 
@@ -159,7 +165,7 @@ Run unit/connected suites. Verify airplane-mode flows, minimal permissions, back
 | Repeated independent events, LBRP, stable type history and exact undo | M1.4 tests, M2.1–2.3 fixture |
 | Stable IDs, timestamp context, safe migrations | M1.2 and M1.6 tests |
 | Daily/annual rules, both Year modes, leap/missing/future states | M1.3 daily aggregation and M2.1–2.2 Year tests |
-| Inspect order, event-only days and edits refresh views | M2.3 tests |
+| Inspect order, event-only days and edits refresh views | M2.3 tests and M2.4 origin and recreation checks |
 | Rhythm counts, bucket edges and no synthetic readings | M3.1 tests |
 | Today raw points, draft-safe navigation and dedicated capture isolation | M3.1.1 tests and S24 layout check |
 | Local reminders, no missed observations, offline manual capture | M3.2 tests and S24 |
