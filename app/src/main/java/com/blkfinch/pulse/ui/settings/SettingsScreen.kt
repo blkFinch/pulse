@@ -84,73 +84,91 @@ internal fun SettingsScreen(
             .safeDrawingPadding()
             .verticalScroll(rememberScrollState())
             .padding(dimens.gutter),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        TextButton(
-            onClick = onBack,
-            enabled = !exporting,
-            modifier = Modifier.heightIn(min = dimens.minTouch),
-        ) { Text("Back") }
-        Text("Settings", style = type.brand, modifier = Modifier.semantics { heading() })
-        Text(
-            text = "METRICS",
-            style = type.section,
-            color = colors.textSecondary,
-            modifier = Modifier.semantics { heading() },
-        )
-        Text(
-            text = "Change each metric slot name and its five score descriptions. " +
-                "Scores stay 1 to 5.",
-            style = type.body,
-        )
-        TextButton(
-            onClick = onOpenMetrics,
-            enabled = !exporting,
-            modifier = Modifier
-                .heightIn(min = dimens.minTouch)
-                .testTag("settings-metrics"),
-        ) { Text("EDIT METRICS") }
-        Text(
-            text = "EVENT TYPES",
-            style = type.section,
-            color = colors.textSecondary,
-            modifier = Modifier.semantics { heading() },
-        )
-        Text(
-            text = "Create, rename, reorder, archive and reactivate event types. " +
-                "Archived types keep their history.",
-            style = type.body,
-        )
-        TextButton(
-            onClick = onOpenEventTypes,
-            enabled = !exporting,
-            modifier = Modifier
-                .heightIn(min = dimens.minTouch)
-                .testTag("settings-event-types"),
-        ) { Text("EDIT EVENT TYPES") }
-        Text(
-            text = "EXPORT",
-            style = type.section,
-            color = colors.textSecondary,
-            modifier = Modifier.semantics { heading() },
-        )
-        Text(
-            text = "Export a full snapshot of your records, event types and settings as a ZIP archive.",
-            style = type.body,
-        )
-        Text(
-            text = "Exported files can be read by other apps or sync services depending on where you " +
-                "save them. Save the archive somewhere private.",
-            style = type.secondary,
-            color = colors.textSecondary,
-        )
-        TextButton(
-            onClick = { launcher.launch(DEFAULT_FILE_NAME) },
-            enabled = !exporting,
-            modifier = Modifier
-                .heightIn(min = dimens.minTouch)
-                .testTag("export-snapshot"),
-        ) { Text(if (exporting) "EXPORTING…" else "EXPORT SNAPSHOT") }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(
+                onClick = onBack,
+                enabled = !exporting,
+                modifier = Modifier.heightIn(min = dimens.minTouch),
+            ) { Text("Back") }
+            Text("Settings", style = type.brand, modifier = Modifier.semantics { heading() })
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = "METRICS",
+                style = type.section,
+                color = colors.textSecondary,
+                modifier = Modifier
+                    .testTag("settings-metrics-heading")
+                    .semantics { heading() },
+            )
+            Text(
+                text = "Change each metric slot name and its five score descriptions. " +
+                    "Scores stay 1 to 5.",
+                style = type.body,
+                modifier = Modifier.testTag("settings-metrics-body"),
+            )
+            TextButton(
+                onClick = onOpenMetrics,
+                enabled = !exporting,
+                modifier = Modifier
+                    .heightIn(min = dimens.minTouch)
+                    .testTag("settings-metrics"),
+            ) { Text("EDIT METRICS") }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = "EVENT TYPES",
+                style = type.section,
+                color = colors.textSecondary,
+                modifier = Modifier
+                    .testTag("settings-event-types-heading")
+                    .semantics { heading() },
+            )
+            Text(
+                text = "Create, rename, reorder, archive and reactivate event types. " +
+                    "Archived types keep their history.",
+                style = type.body,
+                modifier = Modifier.testTag("settings-event-types-body"),
+            )
+            TextButton(
+                onClick = onOpenEventTypes,
+                enabled = !exporting,
+                modifier = Modifier
+                    .heightIn(min = dimens.minTouch)
+                    .testTag("settings-event-types"),
+            ) { Text("EDIT EVENT TYPES") }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = "EXPORT",
+                style = type.section,
+                color = colors.textSecondary,
+                modifier = Modifier
+                    .testTag("settings-export-heading")
+                    .semantics { heading() },
+            )
+            Text(
+                text = "Export a full snapshot of your records, event types and settings as a ZIP archive.",
+                style = type.body,
+                modifier = Modifier.testTag("settings-export-body"),
+            )
+            Text(
+                text = "Exported files can be read by other apps or sync services depending on where you " +
+                    "save them. Save the archive somewhere private.",
+                style = type.secondary,
+                color = colors.textSecondary,
+                modifier = Modifier.testTag("settings-export-privacy"),
+            )
+            TextButton(
+                onClick = { launcher.launch(DEFAULT_FILE_NAME) },
+                enabled = !exporting,
+                modifier = Modifier
+                    .heightIn(min = dimens.minTouch)
+                    .testTag("export-snapshot"),
+            ) { Text(if (exporting) "EXPORTING…" else "EXPORT SNAPSHOT") }
+        }
         status?.let { ExportStatusText(it) }
     }
 }

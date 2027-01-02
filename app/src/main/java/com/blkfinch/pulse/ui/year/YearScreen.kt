@@ -5,11 +5,11 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -17,12 +17,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -38,20 +37,31 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.blkfinch.pulse.domain.Metric
 import com.blkfinch.pulse.ui.theme.PulseTheme
 import java.time.LocalDate
+import java.time.Month
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle as JavaTextStyle
 import java.util.Locale
 
-private val MONTH_SHORT_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM", Locale.US)
 private val SELECTED_DATE_FORMAT: DateTimeFormatter =
     DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.US)
+private val MONTH_NAMES: List<String> =
+    (1..12).map { Month.of(it).getDisplayName(JavaTextStyle.FULL, Locale.US) }
+private val MONTH_ABBREVIATIONS: List<String> =
+    (1..12).map { Month.of(it).getDisplayName(JavaTextStyle.SHORT, Locale.US).uppercase(Locale.ROOT) }
+private val MONTH_NUMBERS: List<String> = (1..12).map { it.toString() }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -478,6 +488,14 @@ private fun LegendItem(
     }
 }
 
+private enum class MonthHeaderMode { FULL, NUMERIC, STACKED }
+
+private data class MonthHeaderLayout(
+    val mode: MonthHeaderMode,
+    val gap: Dp,
+    val columnWidth: Dp,
+)
+
 @Composable
 private fun MonthsGrid(
     state: YearUiState,
@@ -487,68 +505,102 @@ private fun MonthsGrid(
     val colors = PulseTheme.colors
     val dimens = PulseTheme.dimens
     val type = PulseTheme.type
-    val gap = dimens.pixelGap
-    val cell: Dp = 15.dp
-    val headerHeight: Dp = 12.dp
-    val dayHeaderStyle = remember(type.section) {
+    val density = LocalDensity.current
+    val textMeasurer = rememberTextMeasurer()
+    val monthHeaderStyle = type.section
+    val dayLabelStyle = remember(type.section) {
         type.section.copy(fontSize = 9.sp, lineHeight = 11.sp, letterSpacing = 0.sp)
     }
-    val scroll = rememberScrollState()
+    val gapCandidates = remember(dimens.pixelGap) {
+        (dimens.pixelGap.value.toInt() downTo 0).map { it.dp }.distinct()
+    }
 
-    Row(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("year-grid-months"),
     ) {
-        Column(
-            modifier = Modifier.width(38.dp),
-            verticalArrangement = Arrangement.spacedBy(gap),
-        ) {
-            Spacer(modifier = Modifier.height(headerHeight))
-            for (month in 1..12) {
-                Box(
-                    modifier = Modifier.height(cell),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    Text(
-                        text = YearMonth.of(state.year, month)
-                            .format(MONTH_SHORT_FORMAT)
-                            .uppercase(Locale.ROOT),
-                        style = type.section,
-                        color = colors.textSecondary,
-                        maxLines = 1,
-                    )
-                }
+        val availableWidth = maxWidth
+        val gutterWidth = remember(dayLabelStyle, density) {
+            (1..31).maxOf { day ->
+                measuredWidth(textMeasurer, day.toString(), dayLabelStyle, density)
             }
         }
+        val layout = remember(availableWidth, gutterWidth, monthHeaderStyle, density, gapCandidates) {
+            chooseMonthHeaderLayout(
+                availableWidth = availableWidth,
+                gutterWidth = gutterWidth,
+                gapCandidates = gapCandidates,
+                style = monthHeaderStyle,
+                textMeasurer = textMeasurer,
+                density = density,
+            )
+        }
+        val gap = layout.gap
 
         Column(
-            modifier = Modifier.horizontalScroll(scroll),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                for (day in 1..31) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("year-month-header-row"),
+                horizontalArrangement = Arrangement.spacedBy(gap),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Spacer(modifier = Modifier.width(gutterWidth))
+                for (month in 1..12) {
                     Box(
                         modifier = Modifier
-                            .width(cell)
-                            .height(headerHeight),
+                            .weight(1f)
+                            .heightIn(min = layout.columnWidth)
+                            .testTag("year-month-header-${month}")
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = MONTH_NAMES[month - 1]
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = day.toString(),
-                            style = dayHeaderStyle,
+                            text = monthLabel(layout.mode, month),
+                            style = monthHeaderStyle,
                             color = colors.textSecondary,
-                            maxLines = 1,
+                            maxLines = if (layout.mode == MonthHeaderMode.STACKED) 2 else 1,
+                            softWrap = layout.mode == MonthHeaderMode.STACKED,
+                            textAlign = TextAlign.Center,
                         )
                     }
                 }
             }
-
-            for (month in 1..12) {
-                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    for (day in 1..31) {
-                        if (state.statusFor(month, day) == YearDayStatus.INVALID) {
-                            Spacer(modifier = Modifier.size(cell))
+            for (day in 1..31) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("year-month-day-row-${day}"),
+                    horizontalArrangement = Arrangement.spacedBy(gap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier.width(gutterWidth),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Text(
+                            text = day.toString(),
+                            style = dayLabelStyle,
+                            color = colors.textSecondary,
+                            maxLines = 1,
+                            modifier = Modifier.testTag("year-day-label-${day}"),
+                        )
+                    }
+                    for (month in 1..12) {
+                        // Check the month length before constructing a date for this coordinate.
+                        if (YearMonth.of(state.year, month).lengthOfMonth() < day) {
+                            // Impossible dates stay as blank equal-width spacers with no semantics.
+                            Spacer(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .aspectRatio(1f),
+                            )
                         } else {
                             val date = LocalDate.of(state.year, month, day)
                             YearDayCell(
@@ -556,7 +608,9 @@ private fun MonthsGrid(
                                 state = state,
                                 onSelectDate = onSelectDate,
                                 onOpenDay = onOpenDay,
-                                modifier = Modifier.size(cell),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .aspectRatio(1f),
                             )
                         }
                     }
@@ -564,6 +618,76 @@ private fun MonthsGrid(
             }
         }
     }
+}
+
+private fun monthLabel(mode: MonthHeaderMode, month: Int): String = when (mode) {
+    MonthHeaderMode.FULL -> MONTH_ABBREVIATIONS[month - 1]
+    MonthHeaderMode.NUMERIC -> MONTH_NUMBERS[month - 1]
+    MonthHeaderMode.STACKED -> MONTH_NUMBERS[month - 1]
+        .map { digit -> digit.toString() }
+        .joinToString("\n")
+}
+
+private fun measuredWidth(
+    textMeasurer: TextMeasurer,
+    text: String,
+    style: TextStyle,
+    density: Density,
+): Dp = with(density) {
+    textMeasurer.measure(
+        text = text,
+        style = style,
+        maxLines = 1,
+        softWrap = false,
+    ).size.width.toDp()
+}
+
+private fun measuredMaxLineWidth(
+    textMeasurer: TextMeasurer,
+    text: String,
+    style: TextStyle,
+    density: Density,
+): Dp = with(density) {
+    textMeasurer.measure(
+        text = text,
+        style = style,
+        softWrap = false,
+    ).size.width.toDp()
+}
+
+private fun chooseMonthHeaderLayout(
+    availableWidth: Dp,
+    gutterWidth: Dp,
+    gapCandidates: List<Dp>,
+    style: TextStyle,
+    textMeasurer: TextMeasurer,
+    density: Density,
+): MonthHeaderLayout {
+    for (mode in MonthHeaderMode.entries) {
+        for (gap in gapCandidates) {
+            val remaining = availableWidth - gutterWidth - gap * 12
+            if (remaining <= 0.dp) continue
+            val columnWidth = remaining / 12
+            val widestLabel = (1..12).maxOf { month ->
+                measuredMaxLineWidth(
+                    textMeasurer,
+                    monthLabel(mode, month),
+                    style,
+                    density,
+                )
+            }
+            if (widestLabel <= columnWidth) {
+                return MonthHeaderLayout(mode = mode, gap = gap, columnWidth = columnWidth)
+            }
+        }
+    }
+    val fallbackGap = gapCandidates.lastOrNull() ?: 0.dp
+    val remaining = (availableWidth - gutterWidth - fallbackGap * 12).coerceAtLeast(0.dp)
+    return MonthHeaderLayout(
+        mode = MonthHeaderMode.STACKED,
+        gap = fallbackGap,
+        columnWidth = remaining / 12,
+    )
 }
 
 @Composable

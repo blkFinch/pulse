@@ -433,6 +433,28 @@ class YearViewModelTest {
         assertEquals("March 10, 2028. Practice. 1 occurrence.", events.dayDescription(march10))
     }
 
+    @Test
+    fun eventOnlyLeapDayChangesNoMetricMean() = runTest(testDispatcher) {
+        val source = FakeYearDataSource().apply {
+            checkIns.value = listOf(
+                checkIn("2028-03-10T14:00:00Z", mood = 1, energy = null, libido = null),
+                checkIn("2028-03-10T23:00:00Z", mood = 5, energy = null, libido = null),
+                checkIn("2028-03-11T15:00:00Z", mood = 5, energy = null, libido = null),
+            )
+            eventTypes.value = listOf(eventType(firstTypeId, "LBRP", sortOrder = 0))
+            events.value = listOf(event("2028-02-29T18:00:00Z", firstTypeId))
+        }
+        val vm = observeYear(source)
+        val state = vm.uiState.value
+        val leapDay = LocalDate.of(2028, 2, 29)
+
+        assertEquals(2, state.selectedMetricSummary.includedDays)
+        assertEquals(4.0, state.selectedMetricSummary.annualMean!!, 1e-9)
+        assertEquals("4.0", state.annualMeanText)
+        assertEquals(YearDayStatus.MISSING, state.statusFor(leapDay))
+        assertEquals(1, state.selectedEventSummary.occurrenceCount(leapDay))
+    }
+
     private fun TestScope.observeYear(
         source: FakeYearDataSource,
         todayDate: LocalDate = today,

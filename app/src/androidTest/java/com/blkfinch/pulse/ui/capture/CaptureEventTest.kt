@@ -1,6 +1,12 @@
 package com.blkfinch.pulse.ui.capture
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -20,6 +26,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.blkfinch.pulse.DedicatedCapture
@@ -77,6 +85,73 @@ class CaptureEventTest {
     fun closeDatabase() {
         database.close()
         context.deleteDatabase(databaseName)
+    }
+
+    @Test
+    fun saveAndEventKeysKeepCompactSpacingAndStableBoundsAcrossFeedback() {
+        launchToday()
+        waitForTag(mealKey)
+        val density = context.resources.displayMetrics.density
+        val minTouch = 48f * density
+        val save = boundsOf("capture-save")
+        compose.onNodeWithTag(mealKey).performScrollTo()
+        compose.waitForIdle()
+        val key = boundsOf(mealKey)
+        assertTrue("Save target height ${save.height}", save.height >= minTouch - 0.5f)
+        assertTrue("Event key target height ${key.height}", key.height >= minTouch - 0.5f)
+        assertTrue(
+            "Save to event key gap should be compact: ${(key.top - save.bottom) / density}dp",
+            key.top - save.bottom <= 88f * density,
+        )
+        val before = boundsOf(mealKey)
+        compose.onNodeWithTag(mealKey).performClick()
+        waitForTag("undo-event")
+        val undo = boundsOf("undo-event")
+        assertTrue("Undo target height ${undo.height}", undo.height >= minTouch - 0.5f)
+        assertBoundsEqual("Event keys should not move when feedback appears", before, boundsOf(mealKey))
+        compose.onNodeWithTag("undo-event").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithTag("undo-event").fetchSemanticsNodes().isEmpty()
+        }
+        assertBoundsEqual("Event keys should not move when feedback expires", before, boundsOf(mealKey))
+    }
+
+    @Test
+    fun narrowLargeTextFeedbackKeepsUndoReadableAndInsideViewport() {
+        val pulseClock = PulseClock(clock) { ZoneOffset.UTC }
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density.density, fontScale = 2f),
+            ) {
+                Box(modifier = Modifier.width(320.dp)) {
+                    PulseTheme { PulseNav(repository, pulseClock) }
+                }
+            }
+        }
+        waitForTag(mealKey)
+        val density = context.resources.displayMetrics.density
+        val minTouch = 48f * density
+        compose.onNodeWithTag(mealKey).performScrollTo()
+        compose.waitForIdle()
+        val before = boundsOf(mealKey)
+        compose.onNodeWithTag(mealKey).performClick()
+        waitForTag("undo-event")
+        val undo = boundsOf("undo-event")
+        assertTrue("Undo target height ${undo.height}", undo.height >= minTouch - 0.5f)
+        assertTrue("Undo target width ${undo.width}", undo.width >= minTouch - 0.5f)
+        assertTrue(
+            "Undo should stay inside the 320dp viewport",
+            undo.left >= 0f && undo.right <= 320f * density + 1f,
+        )
+        val key = boundsOf(mealKey)
+        assertTrue("Event key target height ${key.height}", key.height >= minTouch - 0.5f)
+        assertBoundsEqual(
+            "Event keys should not move when wrapped feedback appears",
+            before,
+            key,
+            verticalTolerancePx = 4f * density,
+        )
     }
 
     @Test
@@ -459,6 +534,25 @@ class CaptureEventTest {
         } finally {
             finishRetry.cancel()
         }
+    }
+
+    private fun boundsOf(tag: String): Rect {
+        val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
+        val x = node.positionInRoot.x
+        val y = node.positionInRoot.y
+        return Rect(x, y, x + node.size.width, y + node.size.height)
+    }
+
+    private fun assertBoundsEqual(
+        message: String,
+        expected: Rect,
+        actual: Rect,
+        verticalTolerancePx: Float = 0.5f,
+    ) {
+        assertEquals("$message: left", expected.left, actual.left, 0.5f)
+        assertEquals("$message: top", expected.top, actual.top, verticalTolerancePx)
+        assertEquals("$message: right", expected.right, actual.right, 0.5f)
+        assertEquals("$message: bottom", expected.bottom, actual.bottom, verticalTolerancePx)
     }
 
     private fun launchToday() {
