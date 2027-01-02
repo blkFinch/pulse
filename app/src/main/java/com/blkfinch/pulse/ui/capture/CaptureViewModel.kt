@@ -91,7 +91,7 @@ class CaptureViewModel(
     val uiState: StateFlow<CaptureUiState> = _uiState.asStateFlow()
     val eventTypes: StateFlow<List<EventTypeEntity>?> = repository?.observeEventTypes()
         ?.map<List<EventTypeEntity>, List<EventTypeEntity>?> { it }
-        ?.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        ?.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
         ?: MutableStateFlow<List<EventTypeEntity>?>(emptyList())
 
     init {
