@@ -2,6 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application>
+        <activity
+            android:name="com.blkfinch.pulse.ui.year.YearInspectActivity"
+            android:exported="false" />
+
         <!-- Debug-only provider that SnapshotExporterTest uses to emulate the Create Document
              target. Same process and UID as the app under test, so no cross-app access. -->
         <provider

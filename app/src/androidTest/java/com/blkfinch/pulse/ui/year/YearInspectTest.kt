@@ -1,9 +1,6 @@
 package com.blkfinch.pulse.ui.year
 
-import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -35,17 +32,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-
-class YearInspectActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        content?.let { setContent(content = it) }
-    }
-
-    companion object {
-        var content: (@Composable () -> Unit)? = null
-    }
-}
 
 @RunWith(AndroidJUnit4::class)
 class YearInspectTest {
