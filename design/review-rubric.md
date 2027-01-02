@@ -18,8 +18,10 @@ For Today and Capture 1.3.1, compare the connected tab and the two uninterrupted
 | Select 4 for Mood, then tap 4 again | Full-height selected block and “4 · Good”, then no selection. No checkmark. Save disables. |
 | Select only Mood and tap Meal twice, then Undo once | One Meal remains. Mood stays selected. Saving leaves Energy and Libido null. |
 | Create a long event name and reorder it | Label wraps, stays centered and remains reachable. Other keys keep user order. |
+| Open Daily records with a partial draft, then return | Inspect opens today. Back restores the draft, expansion and scroll. Settings still offers Event types with every type archived. |
+| Switch from fresh Compact to Months and back | Compact prioritizes pixels. Months fits twelve columns without lateral scrolling and exposes the legend and totals. Selection survives both switches. |
 | Inspect a year with a leap day, missing observations and future dates | Valid days are reachable in both layouts. Missing, future, invalid and low ratings look different. |
-| Record LBRP twice on one day and once on an event-only day | Both grids show two days and three occurrences. Inspect lists the event-only timestamp with blank ratings. |
+| Record LBRP twice on one day and once on an event-only day | Both grids mark the same two dates. Months shows two days and three occurrences. Inspect lists the event-only timestamp with blank ratings. |
 | Enter Mood 1 and 5 on day one, then 5 on day two | Annual mean is 4.0. If all three fall in the same time bucket, Rhythm reads 3.7 with three samples. |
 | Compare 01:59 and 02:00 at two-hour resolution | Different buckets. Gaps stay open and the cursor reports actual counts. |
 | Hide one series and step through a gap in another | Hidden and missing have different labels. Scales stay fixed. |
